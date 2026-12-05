@@ -905,7 +905,14 @@ const AIRPORT_LOOKUP: Array<{ match: RegExp; code: string; name: string }> = [
 ];
 
 function combineConversationText(message: string, history: FallbackHistoryMessage[]): string {
-  return [...history.map((h) => h.content), message].join("\n");
+  const counts: Record<string, number> = {
+    one: 1, two: 2, three: 3, four: 4, five: 5,
+    six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  };
+  return [...history.map((h) => h.content), message].join("\n").replace(
+    /\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?=\s+(?:adults?|travelers?|people|persons?|guests?|kids?|children)\b)/gi,
+    (word) => String(counts[word.toLowerCase()]),
+  );
 }
 
 function extractCurrency(text: string, defaultSym = "$", defaultCode = "USD"): { symbol: string; code: string; multiplier: number } {
@@ -995,6 +1002,34 @@ function inferStartDateIso(text: string): string {
     july: 6, august: 7, september: 8, october: 9, november: 10, december: 11,
   };
   const now = new Date();
+  const toValidDate = (year: number, month: number, day: number): Date | null => {
+    const date = new Date(year, month, day);
+    return date.getFullYear() === year && date.getMonth() === month && date.getDate() === day
+      ? date : null;
+  };
+  const iso = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (iso) {
+    const date = toValidDate(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    if (date) return formatIsoDate(date);
+  }
+  const monthNames = Object.keys(months).join("|");
+  const monthFirst = text.match(new RegExp(
+    `\\b(${monthNames})\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:\\s*(?:[-–—]|to)\\s*\\d{1,2}(?:st|nd|rd|th)?)?(?:\\s*,?\\s*(\\d{4}))?`, "i",
+  ));
+  const dayFirst = text.match(new RegExp(
+    `\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthNames})(?:\\s*,?\\s*(\\d{4}))?`, "i",
+  ));
+  const namedDate = monthFirst || dayFirst;
+  if (namedDate) {
+    const month = months[(monthFirst ? namedDate[1] : namedDate[2]).toLowerCase()];
+    const day = Number(monthFirst ? namedDate[2] : namedDate[1]);
+    let year = namedDate[3] ? Number(namedDate[3]) : now.getFullYear();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const candidate = toValidDate(year, month, day);
+    if (!namedDate[3] && candidate && candidate < today) year++;
+    const date = toValidDate(year, month, day);
+    if (date) return formatIsoDate(date);
+  }
   for (const [name, monthIdx] of Object.entries(months)) {
     if (new RegExp(`\\b${name}\\b`, "i").test(text)) {
       const year = monthIdx < now.getMonth() ? now.getFullYear() + 1 : now.getFullYear();
@@ -1015,7 +1050,7 @@ function applyDietaryAndAccessibilityNotes(
   }
   if (profile.accessibilityNeeds?.trim()) {
     if (activity.type === "hotel") {
-      notes.push("step-free lobby & elevator access verified");
+      notes.push("request step-free access and confirm elevator availability with the hotel");
     } else if (activity.type === "transport" || activity.type === "flight") {
       notes.push(`accessible transfer & ${profile.seatPreference || "preferred"} seating noted`);
     } else if (activity.type === "attraction") {
