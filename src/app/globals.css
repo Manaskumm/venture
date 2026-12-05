@@ -1,58 +1,33 @@
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400..600;1,400..600&family=JetBrains+Mono:wght@400..600&family=Plus+Jakarta+Sans:wght@400..700&display=swap");
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0b0d10;
+  --foreground: #f3f4f6;
+  --surface: #13161c;
+  --surface-elevated: #191d25;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --accent: #3b82f6;
+  --sand: #e5c9a0;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans), Arial, Helvetica, sans-serif;
-  --font-serif: var(--font-serif), ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: "Fraunces", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-@keyframes globe-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes caret-blink {
-  0%,
-  49% {
-    opacity: 1;
-  }
-  50%,
-  100% {
-    opacity: 0;
-  }
-}
-
-.animate-globe-spin {
-  animation: globe-spin 40s linear infinite;
-}
-
-.glass-panel {
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .scrollbar-hide::-webkit-scrollbar {
@@ -60,19 +35,94 @@ body {
 }
 
 .scrollbar-hide {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Safely Hide Clerk Development Badge */
-div.cl-internal-b3al6g, 
+div.cl-internal-b3al6g,
 div.cl-internal-1dauvpw {
   display: none !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
 
-/* Target the fixed badge container directly */
 body > div[style*="z-index: 9999"][style*="bottom:"][style*="right:"] {
   display: none !important;
+}
+
+/* Interactive Leaflet Dark Theme Overrides */
+.leaflet-container {
+  background: #0b0d10 !important;
+  font-family: var(--font-sans), sans-serif !important;
+}
+
+.leaflet-tile-pane {
+  filter: invert(93%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(75%);
+}
+
+.leaflet-control-zoom a {
+  background: rgba(19, 22, 28, 0.92) !important;
+  color: #e4e4e7 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  backdrop-filter: blur(8px);
+}
+
+.leaflet-control-zoom a:hover {
+  background: rgba(59, 130, 246, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(11, 13, 16, 0.78) !important;
+  color: rgba(255, 255, 255, 0.38) !important;
+  font-size: 9px !important;
+  border-top-left-radius: 6px;
+}
+
+.leaflet-control-attribution a {
+  color: rgba(229, 201, 160, 0.75) !important;
+}
+
+.venture-map-pin-wrapper {
+  background: transparent !important;
+  border: none !important;
+}
+
+.venture-map-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #161a22;
+  color: #f3f4f6;
+  border: 1.5px solid #e5c9a0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.venture-map-pin.is-focused {
+  background: #3b82f6;
+  border-color: #ffffff;
+  color: #ffffff;
+  transform: scale(1.2);
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.28), 0 8px 20px rgba(0, 0, 0, 0.6);
+}
+
+.venture-map-tooltip {
+  background: rgba(19, 22, 28, 0.96) !important;
+  color: #f3f4f6 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 10px !important;
+  padding: 6px 10px !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5) !important;
+}
+
+.venture-map-tooltip::before {
+  border-top-color: rgba(19, 22, 28, 0.96) !important;
 }

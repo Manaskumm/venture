@@ -1,15 +1,40 @@
 "use client";
 
 import TimelineRail from "@/components/ui/timeline-rail";
+import { TripMap } from "@/components/ui/trip-map";
+import { TravelOptionsDrawer } from "@/components/ui/travel-options-drawer";
+import { AuthAvatar, AuthSignInWrapper, useAppAuth } from "@/components/AuthProvider";
 import { useTrip } from "@/context/TripContext";
-import type { TravelerProfile, TripData } from "@/context/TripContext";
+import type {
+  FlightOption,
+  HotelOption,
+  TravelerProfile,
+  TripData,
+} from "@/context/TripContext";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { UserButton, useUser, SignInButton } from "@clerk/nextjs";
-import { Bot, BriefcaseBusiness, CalendarDays, CloudSun, Compass, CreditCard, ExternalLink, Hotel, Loader2, MapPin, MessageSquare, Plane, SendHorizontal, Settings, ShieldCheck, Sparkles, Utensils, X } from "lucide-react";
+import {
+  Bookmark,
+  Bot,
+  CalendarDays,
+  CloudSun,
+  Compass,
+  ExternalLink,
+  Hotel,
+  Loader2,
+  MessageSquare,
+  Plane,
+  Plus,
+  SendHorizontal,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Utensils,
+  X,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { BoltStyleChat } from "@/components/ui/bolt-style-chat";
@@ -22,20 +47,35 @@ type VentureMessage = {
   content: string;
 };
 
-function LockedView({ title, description, icon: Icon }: { title: string, description: string, icon: LucideIcon }) {
+const QUICK_REFINEMENTS = [
+  "Make it more budget-friendly",
+  "Slow down the pace",
+  "Add a day",
+  "Upgrade to luxury stays",
+];
+
+function LockedView({
+  title,
+  description,
+  icon: Icon,
+}: {
+  title: string;
+  description: string;
+  icon: LucideIcon;
+}) {
   return (
     <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
-      <div className="w-20 h-20 rounded-3xl bg-white/5 border border-white/10 flex items-center justify-center mb-8 shadow-2xl">
-        <Icon className="w-10 h-10 text-zinc-600" />
+      <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mb-6">
+        <Icon className="w-7 h-7 text-[#E5C9A0]" />
       </div>
-      <h2 className="text-4xl font-serif italic tracking-wide mb-4 text-white">{title}</h2>
-      <p className="text-[#8a8a8f] text-xs font-bold uppercase tracking-widest max-w-sm leading-relaxed mb-12">{description}</p>
-      
-      <SignInButton mode="modal">
-        <button className="px-8 py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-[0.2em] transition-all active:scale-95 shadow-xl shadow-blue-500/20">
-          Unlock with Account
+      <h2 className="text-3xl font-serif tracking-tight mb-3 text-white">{title}</h2>
+      <p className="text-zinc-400 text-sm max-w-sm leading-relaxed mb-8">{description}</p>
+
+      <AuthSignInWrapper>
+        <button className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition">
+          Sign in to unlock
         </button>
-      </SignInButton>
+      </AuthSignInWrapper>
     </div>
   );
 }
@@ -52,15 +92,13 @@ function SettingsInput({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="space-y-2">
-      <span className="text-[10px] font-black uppercase tracking-widest text-[#8a8a8f]">
-        {label}
-      </span>
+    <label className="space-y-1.5">
+      <span className="text-xs font-medium text-zinc-400">{label}</span>
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="h-12 w-full rounded-2xl border border-white/10 bg-white/[0.05] px-4 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-blue-400/70 focus:bg-white/[0.08]"
+        className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#0B0D10]/70 px-3.5 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-blue-500/60"
       />
     </label>
   );
@@ -78,14 +116,12 @@ function SettingsSelect({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="space-y-2">
-      <span className="text-[10px] font-black uppercase tracking-widest text-[#8a8a8f]">
-        {label}
-      </span>
+    <label className="space-y-1.5">
+      <span className="text-xs font-medium text-zinc-400">{label}</span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-12 w-full rounded-2xl border border-white/10 bg-[#292930] px-4 text-sm text-white outline-none transition focus:border-blue-400/70"
+        className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#0B0D10]/85 px-3.5 text-sm text-white outline-none transition focus:border-blue-500/60"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -109,15 +145,13 @@ function SettingsTextArea({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="space-y-2">
-      <span className="text-[10px] font-black uppercase tracking-widest text-[#8a8a8f]">
-        {label}
-      </span>
+    <label className="space-y-1.5">
+      <span className="text-xs font-medium text-zinc-400">{label}</span>
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="min-h-24 w-full resize-none rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/25 focus:border-blue-400/70 focus:bg-white/[0.08]"
+        className="min-h-24 w-full resize-none rounded-xl border border-white/[0.08] bg-[#0B0D10]/70 px-3.5 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-zinc-600 focus:border-blue-500/60"
       />
     </label>
   );
@@ -126,11 +160,7 @@ function SettingsTextArea({
 function parseLocalDate(dateText: string) {
   const match = dateText.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (match) {
-    return new Date(
-      Number(match[1]),
-      Number(match[2]) - 1,
-      Number(match[3])
-    );
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   }
 
   const parsed = new Date(dateText);
@@ -193,26 +223,54 @@ function usesImperialWeather(tripData: TripData) {
   ].some((token) => placeText.includes(token));
 }
 
-
-function WeatherBadge({ tripData, day }: { tripData: TripData, day?: TripData["itinerary"][number] }) {
+function WeatherBadge({
+  tripData,
+  day,
+}: {
+  tripData: TripData;
+  day?: TripData["itinerary"][number];
+}) {
   const weather = day?.weather;
   if (!weather) return <>{tripData.weatherSummary || "Weather estimate pending"}</>;
 
   const wantsImperial = usesImperialWeather(tripData);
-  const tempF = weather.temperatureF ?? (typeof weather.temperatureC === "number" ? Math.round((weather.temperatureC * 9) / 5 + 32) : undefined);
-  const tempC = weather.temperatureC ?? (typeof weather.temperatureF === "number" ? Math.round(((weather.temperatureF - 32) * 5) / 9) : undefined);
+  const tempF =
+    weather.temperatureF ??
+    (typeof weather.temperatureC === "number"
+      ? Math.round((weather.temperatureC * 9) / 5 + 32)
+      : undefined);
+  const tempC =
+    weather.temperatureC ??
+    (typeof weather.temperatureF === "number"
+      ? Math.round(((weather.temperatureF - 32) * 5) / 9)
+      : undefined);
 
-  const primaryTemp = wantsImperial ? (typeof tempF === "number" ? `${tempF}°F` : "") : (typeof tempC === "number" ? `${tempC}°C` : "");
-  const altTemp = wantsImperial ? (typeof tempC === "number" ? `${tempC}°C` : "") : (typeof tempF === "number" ? `${tempF}°F` : "");
+  const primaryTemp = wantsImperial
+    ? typeof tempF === "number"
+      ? `${tempF}°F`
+      : ""
+    : typeof tempC === "number"
+      ? `${tempC}°C`
+      : "";
+  const altTemp = wantsImperial
+    ? typeof tempC === "number"
+      ? `${tempC}°C`
+      : ""
+    : typeof tempF === "number"
+      ? `${tempF}°F`
+      : "";
 
-  const rain = typeof weather.precipitationChance === "number" ? `${weather.precipitationChance}% rain` : "";
+  const rain =
+    typeof weather.precipitationChance === "number"
+      ? `${weather.precipitationChance}% rain`
+      : "";
   const baseText = [weather.summary, primaryTemp, rain].filter(Boolean).join(" · ");
 
   return (
     <span className="relative group cursor-help z-50">
       {baseText}
       {altTemp && (
-        <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-black text-white text-[10px] rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap shadow-xl border border-white/10">
+        <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#13161C] text-white text-[10px] font-mono rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap shadow-xl border border-white/10">
           {altTemp}
         </span>
       )}
@@ -229,15 +287,14 @@ function StarRating({ rating }: { rating: number }) {
     } else if (rating > i - 1) {
       fillPct = `${Math.round((rating - (i - 1)) * 100)}%`;
     }
-    
-    // We replace the dot with a dash to avoid invalid CSS IDs
-    const gradientId = `star-grad-${i}-${rating.toString().replace('.', '-')}`;
-    
+
+    const gradientId = `star-grad-${i}-${rating.toString().replace(".", "-")}`;
+
     stars.push(
-      <svg key={i} viewBox="0 0 24 24" className="w-3 h-3 drop-shadow-sm" style={{ minWidth: "12px" }}>
+      <svg key={i} viewBox="0 0 24 24" className="w-3 h-3" style={{ minWidth: "12px" }}>
         <defs>
           <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset={fillPct} stopColor="#fbbf24" />
+            <stop offset={fillPct} stopColor="#e5c9a0" />
             <stop offset={fillPct} stopColor="#3f3f46" />
           </linearGradient>
         </defs>
@@ -248,14 +305,20 @@ function StarRating({ rating }: { rating: number }) {
       </svg>
     );
   }
-  return <div className="flex items-center gap-[2px] ml-2" title={`${rating} stars`}>{stars}</div>;
+  return (
+    <div className="flex items-center gap-[2px] ml-2" title={`${rating} stars`}>
+      {stars}
+    </div>
+  );
 }
 
 export default function PlannerPage() {
-  const { tripData, setTripData, mapFocusQuery, setMapFocusQuery, profile, setProfile } = useTrip();
+  const { tripData, setTripData, mapFocusQuery, setMapFocusQuery, profile, setProfile } =
+    useTrip();
   const router = useRouter();
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const ventureScrollRef = useRef<HTMLDivElement>(null);
+  const discoveryInputRef = useRef<HTMLTextAreaElement>(null);
   const [activeDay, setActiveDay] = useState(1);
   const [isStarted, setIsStarted] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -268,11 +331,13 @@ export default function PlannerPage() {
   const [ventureMessages, setVentureMessages] = useState<VentureMessage[]>([
     {
       role: "venture",
-      content: "Hi, I'm Venture. How can I help you refine this trip?",
+      content: "Hi, I'm Venture. How would you like to adjust this itinerary?",
     },
   ]);
   const [isRefiningTrip, setIsRefiningTrip] = useState(false);
-  const { isSignedIn } = useUser();
+  const [travelDrawerOpen, setTravelDrawerOpen] = useState(false);
+  const [travelDrawerTab, setTravelDrawerTab] = useState<"flights" | "hotels">("flights");
+  const { isSignedIn } = useAppAuth();
 
   const hasPlan = tripData.itinerary.length > 0 && tripData.itinerary[0].activities.length > 0;
 
@@ -285,9 +350,12 @@ export default function PlannerPage() {
       mapQuery: "India",
     });
     setMapFocusQuery(null);
+    setChatHistory([]);
     setIsStarted(false);
     setActiveLayer("chat");
     setGenerationError(null);
+    setSaveStatus("idle");
+    setIsVentureOpen(false);
     router.push("/");
   };
 
@@ -303,6 +371,7 @@ export default function PlannerPage() {
         timeoutId = window.setTimeout(() => {
           setTripData(parsedTrip);
           setMapFocusQuery(null);
+          setActiveDay(1);
           setIsStarted(true);
           setActiveLayer("chat");
           setSaveStatus("idle");
@@ -323,7 +392,7 @@ export default function PlannerPage() {
     if (chatScrollRef.current) {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
-  }, [chatHistory]);
+  }, [chatHistory, isGenerating]);
 
   useEffect(() => {
     if (ventureScrollRef.current) {
@@ -331,18 +400,30 @@ export default function PlannerPage() {
     }
   }, [ventureMessages, isRefiningTrip]);
 
+  useEffect(() => {
+    if (!isVentureOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsVentureOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isVentureOpen]);
+
   const extractTripData = (replyText: string): TripData | null => {
     const jsonMatch =
-      replyText.match(/```json\n([\s\S]*?)\n```/) ||
-      replyText.match(/```([\s\S]*?)```/) ||
-      replyText.match(/{[\s\S]*}/);
+      replyText.match(/```(?:json)?\s*([\s\S]*?)```/i) ||
+      replyText.match(/\{[\s\S]*\}/);
 
     if (!jsonMatch) {
       return null;
     }
 
     try {
-      return JSON.parse((jsonMatch[1] || jsonMatch[0]).trim()) as TripData;
+      const parsed = JSON.parse((jsonMatch[1] || jsonMatch[0]).trim()) as TripData;
+      if (!parsed || !Array.isArray(parsed.itinerary) || parsed.itinerary.length === 0) {
+        return null;
+      }
+      return parsed;
     } catch (e) {
       console.error("Venture: Failed to parse itinerary JSON.", e);
       return null;
@@ -351,15 +432,15 @@ export default function PlannerPage() {
 
   const stripJsonBlock = (replyText: string) =>
     replyText
-      .replace(/```json\n[\s\S]*?\n```/g, "")
-      .replace(/```[\s\S]*?```/g, "")
-      .replace(/{[\s\S]*}$/g, "")
+      .replace(/```(?:json)?\s*[\s\S]*?```/gi, "")
+      .replace(/\{[\s\S]*\}$/g, "")
       .trim();
 
   const googleFlightsSearchUrl = (query: string) =>
     `https://www.google.com/travel/flights/search?q=${encodeURIComponent(query)}`;
 
-  const shouldBuildItinerary = (message: string) => {
+  const shouldBuildItinerary = (message: string, forcePlan = false) => {
+    if (forcePlan) return true;
     const text = message.toLowerCase().trim();
     const hasExplicitGo =
       text.includes("plan it") ||
@@ -394,16 +475,19 @@ export default function PlannerPage() {
     const hasDestination = /destination:\s*\S+/.test(text);
     const hasTiming =
       /dates or duration:\s*\S+/.test(text) ||
-      /\b(\d+)\s*(day|days|week|weeks)\b/.test(text) ||
-      /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(text);
+      /\b(\d+)\s*[-\s]?(day|days|night|nights|week|weeks)\b/.test(text) ||
+      /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(
+        text
+      );
     const hasTravelers =
       /travelers:\s*\S+/.test(text) ||
-      /\b(\d+)\s*(adult|adults|kid|kids|child|children|traveler|travelers|people|person|persons)\b/.test(text);
+      /\b(\d+)\s*(adult|adults|kid|kids|child|children|traveler|travelers|people|person|persons)\b/.test(
+        text
+      );
     const hasBudget =
       /budget:\s*\S+/.test(text) ||
-      /(\$|usd|eur|gbp|inr|aed|cad|aud|yen|rupees|dollars|euros|pounds)/.test(text);
-    const hasFreeformDestination =
-      /\b(to|in|through|around)\s+[a-z][a-z\s,.-]{2,}/.test(text);
+      /(\$|usd|eur|gbp|inr|aed|cad|aud|yen|rupees|dollars|euros|pounds|€|£|₹)/.test(text);
+    const hasFreeformDestination = /\b(to|in|through|around)\s+[a-z][a-z\s,.-]{2,}/.test(text);
 
     if (hasLabeledBasics) {
       return hasDestination && hasTiming && hasTravelers;
@@ -412,13 +496,17 @@ export default function PlannerPage() {
     return /^plan\b/.test(text) && hasFreeformDestination && hasTiming && hasTravelers && hasBudget;
   };
 
-  const generatePlan = async (message: string) => {
-    const shouldPlan = shouldBuildItinerary(message);
+  const generatePlan = async (message: string, forcePlan = false) => {
+    const shouldPlan = shouldBuildItinerary(message, forcePlan);
     const isFirstMessage = chatHistory.length === 0;
     const historyBackup = [...chatHistory];
+    const requestHistory = chatHistory.map((m) => ({
+      content: m.content,
+      sender: m.role === "user" ? ("me" as const) : ("other" as const),
+    }));
 
     if (!isFirstMessage && !shouldPlan) {
-      setChatHistory(prev => [...prev, { role: "user", content: message }]);
+      setChatHistory((prev) => [...prev, { role: "user", content: message }]);
     } else if (shouldPlan) {
       setChatHistory([]);
     }
@@ -436,13 +524,20 @@ export default function PlannerPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message,
-          history: chatHistory.map(m => ({ content: m.content, sender: m.role === 'user' ? 'me' : 'other' })),
+          history: requestHistory,
           profile,
           mode: shouldPlan ? "plan" : "discover",
         }),
       });
 
-      const data: { reply?: string; error?: string } = await response.json();
+      const data: {
+        reply?: string;
+        error?: string;
+        flightOptions?: FlightOption[];
+        hotelOptions?: HotelOption[];
+        originCode?: string;
+        destinationCode?: string;
+      } = await response.json();
 
       if (!response.ok || data.error) {
         throw new Error(data.error || "Unable to generate this trip.");
@@ -450,45 +545,44 @@ export default function PlannerPage() {
 
       const reply = data.reply || "";
       const parsedTrip = extractTripData(reply);
-      
+
       if (!parsedTrip) {
-        setChatHistory(prev => {
+        setChatHistory((prev) => {
           if (isFirstMessage) {
             return [
               { role: "user", content: message },
-              { role: "venture", content: reply }
-            ];
-          } else {
-            return [
-              ...prev,
-              { role: "venture", content: reply }
+              { role: "venture", content: reply },
             ];
           }
+          return [...prev, { role: "venture", content: reply }];
         });
         return;
       }
 
-      setTripData(parsedTrip);
+      setTripData({
+        ...parsedTrip,
+        originCode: parsedTrip.originCode || data.originCode,
+        destinationCode: parsedTrip.destinationCode || data.destinationCode,
+        flightOptions: data.flightOptions?.length ? data.flightOptions : parsedTrip.flightOptions,
+        hotelOptions: data.hotelOptions?.length ? data.hotelOptions : parsedTrip.hotelOptions,
+      });
       setSaveStatus("idle");
       setChatHistory([]);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to generate this trip.";
-      setGenerationError(message);
+      const errMsg = error instanceof Error ? error.message : "Unable to generate this trip.";
+      setGenerationError(errMsg);
       if (shouldPlan) setChatHistory(historyBackup);
     } finally {
       setIsGenerating(false);
     }
   };
 
-  const refineCurrentTrip = async () => {
-    const request = ventureInput.trim();
+  const refineCurrentTrip = async (customRequest?: string) => {
+    const request = (customRequest ?? ventureInput).trim();
     if (!request || isRefiningTrip) return;
 
-    setVentureInput("");
-    setVentureMessages((current) => [
-      ...current,
-      { role: "user", content: request },
-    ]);
+    if (!customRequest) setVentureInput("");
+    setVentureMessages((current) => [...current, { role: "user", content: request }]);
     setIsRefiningTrip(true);
 
     try {
@@ -496,6 +590,7 @@ export default function PlannerPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          mode: "plan",
           message: [
             "Modify the current itinerary based on the traveler request.",
             "Return a short natural-language summary first, then a complete updated JSON itinerary using the exact required schema.",
@@ -503,7 +598,7 @@ export default function PlannerPage() {
             "If the traveler request names specific sights, landmarks, museums, restaurants, neighborhoods, experiences, venues, parks, beaches, hikes, monuments, or photo locations, include each named place as a scheduled itinerary activity unless impossible. Preserve the exact place name when practical, use a precise locationQuery, and explain any impossible fit in the summary.",
             "For flights, include route, carrier or carrier type, nonstop/connection notes, timing, cabin/seat assumptions, estimated fare, and a Google Flights search URL in bookingUrl. Do not claim prices are live; label them as estimates to verify on Google Flights.",
             "Keep or update startDate, each day.date, and each day.weather. Weather should be day-specific and use the destination's usual unit system: Fahrenheit for imperial/Fahrenheit destinations, Celsius for metric destinations.",
-            "Preserve and apply traveler profile constraints including accessibility, mobility, dietary, seat, budget, and nationality needs. If accessibility needs are present, every relevant hotel, transport, restaurant, and attraction should explain why it fits or what must be verified.",
+            "Preserve and apply traveler profile constraints including accessibility, mobility, dietary, seat, budget, and nationality needs.",
             `Traveler request: ${request}`,
             `Current itinerary JSON: ${JSON.stringify(tripData)}`,
           ].join("\n\n"),
@@ -512,7 +607,12 @@ export default function PlannerPage() {
         }),
       });
 
-      const data: { reply?: string; error?: string } = await response.json();
+      const data: {
+        reply?: string;
+        error?: string;
+        flightOptions?: FlightOption[];
+        hotelOptions?: HotelOption[];
+      } = await response.json();
       if (!response.ok || data.error) {
         throw new Error(data.error || "Unable to revise this trip.");
       }
@@ -523,7 +623,16 @@ export default function PlannerPage() {
         throw new Error("Venture could not return a usable revised itinerary.");
       }
 
-      setTripData(revisedTrip);
+      setTripData({
+        ...revisedTrip,
+        originCode: revisedTrip.originCode || tripData.originCode,
+        destinationCode: revisedTrip.destinationCode || tripData.destinationCode,
+        flightOptions: data.flightOptions?.length ? data.flightOptions : tripData.flightOptions,
+        hotelOptions: data.hotelOptions?.length ? data.hotelOptions : tripData.hotelOptions,
+      });
+      if (activeDay > revisedTrip.itinerary.length) {
+        setActiveDay(revisedTrip.itinerary.length);
+      }
       setMapFocusQuery(null);
       setSaveStatus("idle");
       setVentureMessages((current) => [
@@ -531,17 +640,12 @@ export default function PlannerPage() {
         {
           role: "venture",
           content:
-            stripJsonBlock(reply) ||
-            "Done. I updated the itinerary with your requested changes.",
+            stripJsonBlock(reply) || "Done. I updated the itinerary with your requested changes.",
         },
       ]);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unable to revise this trip.";
-      setVentureMessages((current) => [
-        ...current,
-        { role: "venture", content: message },
-      ]);
+      const errMsg = error instanceof Error ? error.message : "Unable to revise this trip.";
+      setVentureMessages((current) => [...current, { role: "venture", content: errMsg }]);
     } finally {
       setIsRefiningTrip(false);
     }
@@ -560,89 +664,195 @@ export default function PlannerPage() {
       });
 
       if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
+        const errorData = (await res.json().catch(() => ({}))) as { error?: string };
         setGenerationError(`Save Error: ${errorData.error || res.statusText}`);
         setSaveStatus("error");
         return;
       }
 
       setSaveStatus("saved");
-    } catch (e: any) {
-      console.error(e);
-      setGenerationError(`Save Error: ${e.message || "Unknown error"}`);
+    } catch (error: unknown) {
+      console.error(error);
+      const errMsg = error instanceof Error ? error.message : "Unknown error";
+      setGenerationError(`Save Error: ${errMsg}`);
       setSaveStatus("error");
     }
   };
 
-  // Map trip data to timeline rail items
-  const timelineItems = hasPlan 
+  const handleSelectFlight = (flight: FlightOption) => {
+    let replaced = false;
+    const nextItinerary = tripData.itinerary.map((day, dayIdx) => ({
+      ...day,
+      activities: day.activities.map((act) => {
+        if (!replaced && act.type === "flight") {
+          replaced = true;
+          return {
+            ...act,
+            name: `${flight.airline} (${flight.flightNumber}) · ${flight.departureAirport} → ${flight.arrivalAirport}`,
+            description: `${flight.stops === 0 ? "Nonstop" : `${flight.stops} stop(s)`} · ${Math.floor(flight.durationMinutes / 60)}h ${flight.durationMinutes % 60}m · Departs ${flight.departureTime}, Arrives ${flight.arrivalTime} (${flight.travelClass}).`,
+            estimatedCost: flight.price,
+            bookingUrl: flight.bookingUrl,
+            locationQuery: `${flight.arrivalAirport} Airport, ${tripData.destination}`,
+          };
+        }
+        if (!replaced && dayIdx === 0) return act;
+        return act;
+      }),
+    }));
+
+    if (!replaced && nextItinerary[0]) {
+      nextItinerary[0].activities.unshift({
+        time: "09:30",
+        name: `${flight.airline} (${flight.flightNumber}) · ${flight.departureAirport} → ${flight.arrivalAirport}`,
+        description: `${flight.stops === 0 ? "Nonstop" : `${flight.stops} stop(s)`} · Departs ${flight.departureTime}, Arrives ${flight.arrivalTime}.`,
+        type: "flight",
+        locationQuery: `${flight.arrivalAirport} Airport, ${tripData.destination}`,
+        estimatedCost: flight.price,
+        bookingUrl: flight.bookingUrl,
+      });
+    }
+
+    const totalEstimatedCost = nextItinerary.reduce(
+      (sum, d) => sum + d.activities.reduce((s, a) => s + (Number(a.estimatedCost) || 0), 0),
+      0
+    );
+    setTripData({ ...tripData, itinerary: nextItinerary, totalEstimatedCost });
+    setSaveStatus("idle");
+  };
+
+  const handleSelectHotel = (hotel: HotelOption) => {
+    let replaced = false;
+    const nextItinerary = tripData.itinerary.map((day) => ({
+      ...day,
+      activities: day.activities.map((act) => {
+        if (!replaced && act.type === "hotel") {
+          replaced = true;
+          return {
+            ...act,
+            name: hotel.name,
+            description: `${hotel.description || "Selected via Google Hotels"}${hotel.amenities.length ? ` · ${hotel.amenities.slice(0, 3).join(", ")}` : ""}`,
+            estimatedCost: hotel.totalRate || hotel.ratePerNight,
+            rating: hotel.userRating || act.rating,
+            bookingUrl: hotel.bookingUrl,
+            locationQuery: `${hotel.name}, ${tripData.destination}`,
+            lat: hotel.lat ?? act.lat,
+            lng: hotel.lng ?? act.lng,
+          };
+        }
+        return act;
+      }),
+    }));
+
+    if (!replaced && nextItinerary[0]) {
+      nextItinerary[0].activities.push({
+        time: "15:00",
+        name: hotel.name,
+        description: hotel.description || "Selected via Google Hotels.",
+        type: "hotel",
+        locationQuery: `${hotel.name}, ${tripData.destination}`,
+        lat: hotel.lat,
+        lng: hotel.lng,
+        estimatedCost: hotel.totalRate || hotel.ratePerNight,
+        rating: hotel.userRating,
+        bookingUrl: hotel.bookingUrl,
+      });
+    }
+
+    const totalEstimatedCost = nextItinerary.reduce(
+      (sum, d) => sum + d.activities.reduce((s, a) => s + (Number(a.estimatedCost) || 0), 0),
+      0
+    );
+    setTripData({ ...tripData, itinerary: nextItinerary, totalEstimatedCost });
+    setMapFocusQuery(`${hotel.name}, ${tripData.destination}`);
+    setSaveStatus("idle");
+  };
+
+  const timelineItems = hasPlan
     ? tripData.itinerary.map((day) => ({
         label: day.label,
-        caption: `Day ${day.day} · ${formatMonthDay(
-          getDayDate(tripData, day.day, day.date)
-        )}`,
+        caption: `Day ${day.day} · ${formatMonthDay(getDayDate(tripData, day.day, day.date))}`,
         active: day.day <= activeDay,
         onClick: () => {
           setActiveDay(day.day);
           setMapFocusQuery(null);
-        }
+        },
       }))
     : [];
 
-  const currentDayPlan = tripData.itinerary.find(d => d.day === activeDay) || tripData.itinerary[0];
+  const currentDayPlan =
+    tripData.itinerary.find((d) => d.day === activeDay) || tripData.itinerary[0];
   const allActivities = tripData.itinerary.flatMap((day) => day.activities);
   const flightActivities = allActivities.filter((activity) => activity.type === "flight");
   const tripStats = [
     { label: "Flights", value: flightActivities.length, icon: Plane },
-    { label: "Stays", value: allActivities.filter((activity) => activity.type === "hotel").length, icon: Hotel },
-    { label: "Dining", value: allActivities.filter((activity) => activity.type === "restaurant").length, icon: Utensils },
-    { label: "Care", value: tripData.weatherSummary ? 1 : 0, icon: ShieldCheck },
+    {
+      label: "Stays",
+      value: allActivities.filter((activity) => activity.type === "hotel").length,
+      icon: Hotel,
+    },
+    {
+      label: "Dining",
+      value: allActivities.filter((activity) => activity.type === "restaurant").length,
+      icon: Utensils,
+    },
+    { label: "Weather", value: tripData.weatherSummary ? "Ready" : "—", icon: ShieldCheck },
   ];
-  const activeDayCost = currentDayPlan?.activities.reduce((sum, activity) => sum + (Number(activity.estimatedCost) || 0), 0) || 0;
-  const averageDailyCost = tripData.duration > 0 ? Math.round(tripData.totalEstimatedCost / tripData.duration) : 0;
-  const totalFlightCost = flightActivities.reduce((sum, activity) => sum + (Number(activity.estimatedCost) || 0), 0);
-  const timelineMinWidth = hasPlan
-    ? Math.max(680, tripData.itinerary.length * 128)
-    : 680;
+  const activeDayCost =
+    currentDayPlan?.activities.reduce(
+      (sum, activity) => sum + (Number(activity.estimatedCost) || 0),
+      0
+    ) || 0;
+  const averageDailyCost =
+    tripData.duration > 0 ? Math.round(tripData.totalEstimatedCost / tripData.duration) : 0;
+  const totalFlightCost = flightActivities.reduce(
+    (sum, activity) => sum + (Number(activity.estimatedCost) || 0),
+    0
+  );
+  const timelineMinWidth = hasPlan ? Math.max(640, tripData.itinerary.length * 124) : 640;
   const currentDayDate = currentDayPlan
     ? getDayDate(tripData, currentDayPlan.day, currentDayPlan.date)
     : inferStartDate(tripData);
 
-
-  // Map URL calculation
-  const baseQuery = tripData.mapQuery || "India";
-  const displayQuery = mapFocusQuery || baseQuery;
-  const mapUrl = `https://www.google.com/maps/embed/v1/place?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}&q=${encodeURIComponent(displayQuery)}`;
-  const hasMapsKey = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY);
+  const baseQuery = tripData.mapQuery || tripData.destination || "World";
 
   return (
-    <div className="flex h-screen w-full bg-[#0f0f0f] text-white overflow-hidden font-sans relative">
+    <div className="flex h-screen w-full bg-[#0B0D10] text-[#F3F4F6] overflow-hidden font-sans relative">
       <RayBackground />
 
-      {/* VENTURE OS SIDEBAR (North Star Architecture) */}
-      <div className="w-16 flex-shrink-0 bg-[#0a0a0a] border-r border-white/5 flex flex-col items-center py-8 gap-8 z-50">
+      {/* LEFT NAVIGATION RAIL */}
+      <div className="w-14 flex-shrink-0 bg-[#080A0D] border-r border-white/[0.06] flex flex-col items-center py-6 gap-6 z-50">
         <button
           onClick={returnToLanding}
-          className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20 mb-4 transition hover:bg-blue-500 active:scale-95"
+          className="w-9 h-9 rounded-xl bg-[#151922] border border-white/10 flex items-center justify-center text-[#E5C9A0] mb-2 transition hover:border-white/25 hover:bg-[#1b202b]"
           aria-label="Back to landing page"
+          title="Back to Venture home"
         >
-          <Compass className="w-6 h-6" />
+          <Compass className="w-4 h-4" />
         </button>
-        
-        <div className="flex flex-col gap-6 flex-1">
-          {([
-            { id: "chat", icon: MessageSquare, label: hasPlan ? "Venture" : "Intelligence" },
-          ] satisfies { id: PlannerLayer; icon: LucideIcon; label: string }[]).map((item) => (
+
+        <div className="flex flex-col gap-3 flex-1">
+          {(
+            [{ id: "chat", icon: MessageSquare, label: hasPlan ? "Edit trip" : "Planner" }] satisfies {
+              id: PlannerLayer;
+              icon: LucideIcon;
+              label: string;
+            }[]
+          ).map((item) => (
             <button
               key={item.id}
               onClick={() => {
                 setActiveLayer(item.id);
                 if (hasPlan) setIsVentureOpen(true);
               }}
-              className={`p-3 rounded-xl transition-all relative group ${activeLayer === item.id ? 'bg-white/10 text-blue-500' : 'text-zinc-600 hover:text-white'}`}
+              className={`p-2.5 rounded-xl transition relative group ${
+                activeLayer === item.id
+                  ? "bg-white/[0.08] text-white"
+                  : "text-zinc-500 hover:text-white hover:bg-white/[0.04]"
+              }`}
+              aria-label={item.label}
             >
-              <item.icon className="w-5 h-5" />
-              <span className="absolute left-full ml-4 px-2 py-1 rounded bg-zinc-900 text-[10px] font-bold text-white uppercase tracking-widest opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50">
+              <item.icon className="w-4 h-4" />
+              <span className="absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-[#161A22] border border-white/10 text-xs font-medium text-white opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 shadow-xl">
                 {item.label}
               </span>
             </button>
@@ -650,369 +860,619 @@ export default function PlannerPage() {
 
           <Link
             href="/ventures"
-            className="p-3 rounded-xl transition-all relative group text-zinc-600 hover:text-white hover:bg-white/10"
+            prefetch={false}
+            className="p-2.5 rounded-xl transition relative group text-zinc-500 hover:text-white hover:bg-white/[0.04]"
+            aria-label="Saved trips"
           >
-            <BriefcaseBusiness className="w-5 h-5" />
-            <span className="absolute left-full ml-4 px-2 py-1 rounded bg-zinc-900 text-[10px] font-bold text-white uppercase tracking-widest opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50">
-              My Ventures
+            <Bookmark className="w-4 h-4" />
+            <span className="absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-[#161A22] border border-white/10 text-xs font-medium text-white opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 shadow-xl">
+              Saved trips
             </span>
           </Link>
         </div>
 
-        <button 
+        <button
           onClick={() => setActiveLayer("settings")}
-          className={`p-3 rounded-xl transition-all ${activeLayer === "settings" ? 'bg-white/10 text-blue-500' : 'text-zinc-600 hover:text-white'}`}
+          className={`p-2.5 rounded-xl transition relative group ${
+            activeLayer === "settings"
+              ? "bg-white/[0.08] text-white"
+              : "text-zinc-500 hover:text-white hover:bg-white/[0.04]"
+          }`}
+          aria-label="Account Settings"
         >
-          <Settings className="w-5 h-5" />
+          <Settings className="w-4 h-4" />
+          <span className="absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-[#161A22] border border-white/10 text-xs font-medium text-white opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 shadow-xl">
+            Settings
+          </span>
         </button>
       </div>
 
       <AnimatePresence mode="wait">
-        {!isStarted && !hasPlan && activeLayer === 'chat' ? (
-          /* PHASE 1: INITIAL ENTRY */
-          <motion.div 
+        {!isStarted && !hasPlan && activeLayer === "chat" ? (
+          /* PHASE 1: LANDING */
+          <motion.div
             key="entry"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="flex-1 relative z-10"
+            exit={{ opacity: 0, y: -12 }}
+            className="flex-1 min-w-0 h-full relative z-10 overflow-hidden"
           >
-            <BoltStyleChat 
+            <BoltStyleChat
               onSend={generatePlan}
+              onOpenSettings={() => setActiveLayer("settings")}
             />
           </motion.div>
-        ) : (isGenerating || (!hasPlan && activeLayer === 'chat')) ? (
-          /* PHASE 2: DIRECT PLAN GENERATION & DISCOVERY */
-          <motion.div 
+        ) : isGenerating || (!hasPlan && activeLayer === "chat") ? (
+          /* PHASE 2: DISCOVERY CHAT & PLANNING LOADER */
+          <motion.div
             key="discovery"
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95 }}
+            exit={{ opacity: 0 }}
             className="flex-1 flex flex-col items-center relative overflow-hidden z-10"
           >
             {isGenerating && chatHistory.length === 0 ? (
-              <AILoader text="Planning" />
+              <AILoader text="Planning your itinerary" />
             ) : generationError ? (
               <div className="flex min-h-screen w-full flex-col items-center justify-center px-6 text-center">
-                <div className="max-w-md rounded-3xl border border-red-500/20 bg-[#1e1e22] p-8 shadow-2xl shadow-black/40">
-                  <Sparkles className="mx-auto mb-5 h-8 w-8 text-red-400" />
-                  <h2 className="text-xl font-black uppercase tracking-[0.18em] text-white">Plan failed</h2>
-                  <p className="mt-4 text-sm leading-6 text-[#a0a0a5]">{generationError}</p>
+                <div className="max-w-md rounded-2xl border border-red-500/20 bg-[#13161C] p-8 shadow-2xl">
+                  <Sparkles className="mx-auto mb-4 h-7 w-7 text-red-400" />
+                  <h2 className="font-serif text-2xl text-white">Unable to build trip</h2>
+                  <p className="mt-3 text-sm leading-6 text-zinc-400">{generationError}</p>
                   <button
                     onClick={() => {
                       setIsStarted(false);
                       setGenerationError(null);
                     }}
-                    className="mt-7 rounded-xl bg-[#1488fc] px-6 py-3 text-xs font-black uppercase tracking-widest text-white transition hover:bg-[#1a94ff]"
+                    className="mt-6 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500"
                   >
-                    Back to Chat
+                    Back to planner
                   </button>
                 </div>
               </div>
             ) : chatHistory.length > 0 ? (
-              <div className="flex flex-col h-full w-full px-6 py-10 relative z-20">
-                 <div ref={chatScrollRef} className="flex-1 overflow-y-auto scrollbar-hide space-y-6 pb-6 pr-2">
-                    {chatHistory.map((msg, i) => (
-                      <motion.div 
-                        key={i}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                      >
-                        <div className={`max-w-[85%] p-5 rounded-3xl ${msg.role === 'user' ? 'bg-[#1488fc] text-white shadow-xl shadow-blue-500/20' : 'bg-[#1e1e22]/90 backdrop-blur-md border border-white/10 text-zinc-200 shadow-xl'}`}>
-                          <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.content}</p>
-                        </div>
-                      </motion.div>
-                    ))}
-                    {isGenerating && chatHistory.length > 0 && (
-                      <motion.div 
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="flex justify-start"
-                      >
-                        <div className="max-w-[85%] p-5 rounded-3xl bg-[#1e1e22]/90 backdrop-blur-md border border-white/10 text-zinc-200 shadow-xl flex items-center gap-3">
-                          <Loader2 className="h-4 w-4 animate-spin text-blue-300" />
-                          <p className="text-[13px] leading-relaxed text-zinc-400 italic">Venture is thinking...</p>
-                        </div>
-                      </motion.div>
-                    )}
-                 </div>
-                  <div className="mt-4 w-full flex gap-3 rounded-3xl border border-white/10 bg-[#1e1e22]/80 backdrop-blur-md p-2 shadow-2xl">
-                    <textarea
-                      placeholder="Reply to Venture..."
-                      disabled={isGenerating}
-                      className="min-h-[60px] flex-1 resize-none bg-transparent px-4 py-3 text-sm leading-6 text-white outline-none placeholder:text-white/30 disabled:opacity-50"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          if (isGenerating) return;
-                          const val = e.currentTarget.value.trim();
-                          if (val) {
-                            generatePlan(val);
-                            e.currentTarget.value = '';
-                          }
-                        }
-                      }}
-                    />
+              <div className="flex flex-col h-full w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 relative z-20 min-w-0">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                  <div>
+                    <p className="text-xs font-medium text-[#E5C9A0]">Trip brief</p>
+                    <h2 className="text-2xl font-serif tracking-tight text-white">
+                      A few quick questions
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
                     <button
+                      type="button"
                       disabled={isGenerating}
-                      onClick={(e) => {
-                        const textarea = e.currentTarget.previousElementSibling as HTMLTextAreaElement;
-                        const val = textarea.value.trim();
-                        if (val) {
-                          generatePlan(val);
-                          textarea.value = '';
-                        }
-                      }}
-                      className="self-end rounded-2xl bg-[#1488fc] p-4 text-white shadow-lg shadow-blue-500/30 transition hover:bg-[#1a94ff] disabled:opacity-50 disabled:cursor-not-allowed"
+                      onClick={() => generatePlan("Please build the itinerary now.", true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
                     >
-                      <SendHorizontal className="h-5 w-5" />
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Build itinerary now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={returnToLanding}
+                      className="rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.08] hover:text-white"
+                    >
+                      Start over
                     </button>
                   </div>
+                </div>
+
+                <div
+                  ref={chatScrollRef}
+                  className="flex-1 overflow-y-auto scrollbar-hide space-y-4 pb-6 pr-2"
+                >
+                  {chatHistory.map((msg, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                    >
+                      <div
+                        className={`max-w-[85%] px-4 py-3.5 rounded-2xl text-sm leading-relaxed break-words overflow-hidden ${
+                          msg.role === "user"
+                            ? "bg-blue-600 text-white"
+                            : "bg-[#151921] border border-white/[0.08] text-zinc-200"
+                        }`}
+                      >
+                        <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                      </div>
+                    </motion.div>
+                  ))}
+                  {isGenerating && chatHistory.length > 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="flex justify-start"
+                    >
+                      <div className="px-4 py-3 rounded-2xl bg-[#151921] border border-white/[0.08] text-zinc-400 flex items-center gap-2.5 text-sm">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#E5C9A0]" />
+                        <span>Thinking...</span>
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+
+                <div className="mt-2 w-full flex gap-2.5 rounded-2xl border border-white/[0.09] bg-[#13161C] p-2">
+                  <textarea
+                    ref={discoveryInputRef}
+                    placeholder="Reply to Venture, or type 'plan it' when ready..."
+                    disabled={isGenerating}
+                    className="min-h-[52px] flex-1 resize-none bg-transparent px-3 py-2.5 text-sm leading-6 text-white outline-none placeholder:text-zinc-500 disabled:opacity-50"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        if (isGenerating) return;
+                        const val = e.currentTarget.value.trim();
+                        if (val) {
+                          e.currentTarget.value = "";
+                          generatePlan(val);
+                        }
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => {
+                      const textarea = discoveryInputRef.current;
+                      const val = textarea?.value.trim() || "";
+                      if (val && textarea) {
+                        textarea.value = "";
+                        generatePlan(val);
+                      }
+                    }}
+                    className="self-end rounded-xl bg-blue-600 p-3 text-white transition hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <SendHorizontal className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             ) : (
-              <AILoader text="Planning" />
+              <AILoader text="Planning your itinerary" />
             )}
           </motion.div>
         ) : (
-          /* PHASE 3: COMMAND CENTER (MODULAR) */
-          <motion.div 
+          /* PHASE 3: ITINERARY WORKSPACE */
+          <motion.div
             key="dashboard"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="flex-1 flex h-full overflow-hidden relative z-10"
+            className="flex-1 min-w-0 flex h-full overflow-hidden relative z-10"
           >
-            {/* VIEW: ITINERARY & INTELLIGENCE */}
             {activeLayer === "chat" && (
-              <div className="flex-1 flex h-full overflow-hidden">
-                {/* Trip summary sidebar */}
-                <div className="w-[340px] flex-shrink-0 border-r border-white/5 p-6 bg-[#0f0f0f]/80 backdrop-blur-3xl flex flex-col shadow-2xl">
-                  <div className="mb-8 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      {isSignedIn ? (
-                        <UserButton appearance={{ elements: { userButtonAvatarBox: "w-8 h-8 rounded-lg" } }} />
-                      ) : (
-                        <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-blue-500 shadow-inner">
-                          <Compass className="w-4 h-4" />
-                        </div>
-                      )}
-                      <h1 className="text-lg font-black tracking-[0.2em] text-white uppercase">Itinerary</h1>
+              <div className="flex-1 min-w-0 flex h-full overflow-hidden">
+                {/* Summary sidebar */}
+                <aside className="hidden md:flex w-[300px] xl:w-[318px] flex-shrink-0 border-r border-white/[0.06] p-5 bg-[#0D1015]/95 flex-col">
+                  <div className="mb-5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <AuthAvatar
+                        sizeClass="w-8 h-8 rounded-lg"
+                        onDemoClick={() => setActiveLayer("settings")}
+                      />
+                      <span className="font-serif text-lg tracking-tight text-white">
+                        Overview
+                      </span>
                     </div>
                   </div>
-                  <div className="flex-1 min-h-0 space-y-4 overflow-y-auto scrollbar-hide">
-                    <div className="rounded-2xl border border-white/10 bg-[#1e1e22] p-5">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-[#5a5a5f]">Destination</p>
-                      <h2 className="mt-2 text-3xl font-serif italic tracking-wide text-white">{tripData.destination}</h2>
-                      <div className="mt-4 grid gap-2">
-                        <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                          <CalendarDays className="h-4 w-4 text-blue-300" />
-                          <p className="mt-2 text-[9px] font-black uppercase tracking-widest text-zinc-500">Selected date</p>
-                          <p className="mt-1 text-sm font-black text-white">{formatMonthDay(currentDayDate)}</p>
-                        </div>
+
+                  <div className="flex-1 min-h-0 space-y-3 overflow-y-auto scrollbar-hide">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#13161C] p-4 min-w-0">
+                      <p className="text-xs text-zinc-400">Destination</p>
+                      <h2 className="mt-1 text-xl font-serif tracking-tight text-white break-words">
+                        {tripData.destination}
+                      </h2>
+                      <div className="mt-3 rounded-lg border border-white/[0.06] bg-[#0B0D10]/70 px-3 py-2 flex items-center justify-between">
+                        <span className="text-xs text-zinc-400">Active date</span>
+                        <span className="font-mono text-xs font-medium text-[#E5C9A0] tabular-nums">
+                          {formatMonthDay(currentDayDate)}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-2">
                       {tripStats.map((stat) => (
-                        <div key={stat.label} className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-                          <stat.icon className="h-4 w-4 text-blue-400" />
-                          <p className="mt-3 text-[9px] font-black uppercase tracking-widest text-zinc-500">{stat.label}</p>
-                          <p className="mt-1 text-xl font-black text-white">{stat.value}</p>
+                        <div
+                          key={stat.label}
+                          className="rounded-xl border border-white/[0.07] bg-[#13161C]/80 p-3"
+                        >
+                          <div className="flex items-center justify-between">
+                            <stat.icon className="h-3.5 w-3.5 text-zinc-400" />
+                            <span className="font-mono text-sm font-semibold text-white tabular-nums">
+                              {stat.value}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs text-zinc-400">{stat.label}</p>
                         </div>
                       ))}
                     </div>
 
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-[#5a5a5f]">Daily Average</p>
-                      <p className="mt-2 text-xl font-black text-white">{tripData.currencySymbol || '$'}{averageDailyCost.toLocaleString()}</p>
-                      <p className="mt-2 text-[11px] leading-5 text-[#8a8a8f]">Estimated across {tripData.duration || 0} planned days.</p>
-                    </div>
-
-                    <div className="rounded-2xl border border-blue-400/20 bg-blue-500/10 p-5">
-                      <div className="flex items-center justify-between gap-3">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#13161C] p-4">
+                      <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-[10px] font-black uppercase tracking-widest text-blue-200">Flight Watch</p>
-                          <p className="mt-2 text-xl font-black text-white">{tripData.currencySymbol || '$'}{totalFlightCost.toLocaleString()}</p>
+                          <p className="text-xs font-medium text-[#E5C9A0]">Flight watch</p>
+                          <p className="mt-1 font-mono text-lg font-semibold text-white tabular-nums">
+                            {totalFlightCost > 0
+                              ? `${tripData.currencySymbol || "$"}${totalFlightCost.toLocaleString()}`
+                              : tripData.flightOptions?.length
+                                ? `From ${tripData.currencySymbol || "$"}${Math.min(...tripData.flightOptions.map((f) => f.price || Infinity)).toLocaleString()}`
+                                : `${tripData.currencySymbol || "$"}0`}
+                          </p>
                         </div>
-                        <Plane className="h-5 w-5 text-blue-200" />
+                        <Plane className="h-4 w-4 text-zinc-400" />
                       </div>
-                      <p className="mt-2 text-[11px] leading-5 text-blue-100/80">Estimated fares. Verify and compare live prices on Google Flights before booking.</p>
-                      <a
-                        href={googleFlightsSearchUrl(`flights for ${tripData.destination}`)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white hover:bg-white/15"
-                      >
-                        Google Flights
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                      <p className="mt-1.5 text-xs leading-5 text-zinc-400">
+                        {tripData.flightOptions?.length
+                          ? `${tripData.flightOptions.length} live Google Flights options ready.`
+                          : "Compare live fares and swap flights or stays."}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTravelDrawerTab("flights");
+                            setTravelDrawerOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-3 py-1.5 text-xs font-medium text-white transition"
+                        >
+                          Compare live
+                        </button>
+                        <a
+                          href={googleFlightsSearchUrl(`flights for ${tripData.destination}`)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/[0.08]"
+                        >
+                          Google Flights
+                          <ExternalLink className="h-3 w-3 text-zinc-400" />
+                        </a>
+                      </div>
                     </div>
                   </div>
-                  <div className="mt-6 p-5 rounded-2xl bg-[#1e1e22] ring-1 ring-white/[0.08]">
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-bold text-[#5a5a5f] uppercase tracking-widest">Total Budget</span>
+
+                  <div className="mt-3 p-4 rounded-xl bg-[#13161C] border border-white/[0.08] min-w-0">
+                    <div className="flex flex-wrap justify-between items-center gap-1 mb-1">
+                      <span className="text-xs text-zinc-400">Estimated total</span>
+                      <span className="font-mono text-xs text-emerald-400 tabular-nums">
+                        {tripData.currencySymbol || "$"}
+                        {averageDailyCost.toLocaleString()}/day
+                      </span>
                     </div>
-                    <p className="text-2xl font-bold text-white">{tripData.currencySymbol || '$'}{tripData.totalEstimatedCost.toLocaleString()}</p>
-                    
+                    <p className="font-mono text-2xl font-semibold text-white tabular-nums break-words">
+                      {tripData.currencySymbol || "$"}
+                      {tripData.totalEstimatedCost.toLocaleString()}
+                    </p>
+
                     {isSignedIn ? (
                       <>
                         <button
                           disabled={saveStatus === "saving" || saveStatus === "saved"}
                           onClick={saveCurrentTrip}
-                          className={`w-full mt-4 py-3 rounded-xl text-white text-[10px] font-bold uppercase tracking-widest transition-all shadow-lg disabled:opacity-50 ${
+                          className={`w-full mt-3 py-2.5 rounded-xl text-white text-xs font-semibold transition disabled:opacity-60 ${
                             saveStatus === "saved"
-                              ? "bg-emerald-600 shadow-emerald-500/20"
+                              ? "bg-emerald-600"
                               : saveStatus === "error"
-                                ? "bg-red-600 hover:bg-red-500 shadow-red-500/20"
-                                : "bg-[#1488fc] hover:bg-[#1a94ff] shadow-blue-500/20"
+                                ? "bg-red-600 hover:bg-red-500"
+                                : "bg-blue-600 hover:bg-blue-500"
                           }`}
                         >
                           {saveStatus === "saving"
-                            ? "Archiving..."
+                            ? "Saving..."
                             : saveStatus === "saved"
-                              ? "Venture Saved"
+                              ? "Saved to trips"
                               : saveStatus === "error"
-                                ? "Save Error"
-                                : "Save Venture"}
+                                ? "Save failed — retry"
+                                : "Save trip"}
                         </button>
                         {saveStatus === "error" && generationError && (
-                          <p className="mt-2 text-[10px] font-medium text-red-400 text-center bg-red-500/10 p-2 rounded-lg break-words">
+                          <p className="mt-2 text-xs text-red-400 text-center bg-red-500/10 p-2 rounded-lg break-words">
                             {generationError}
                           </p>
                         )}
                       </>
                     ) : (
-                      <SignInButton mode="modal">
-                        <button className="w-full mt-4 py-3 rounded-xl bg-[#1488fc] hover:bg-[#1a94ff] text-white text-[10px] font-bold uppercase tracking-widest transition-all shadow-lg shadow-blue-500/20">Save Venture</button>
-                      </SignInButton>
+                      <AuthSignInWrapper>
+                        <button className="w-full mt-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">
+                          Sign in to save
+                        </button>
+                      </AuthSignInWrapper>
                     )}
                   </div>
-                </div>
+                </aside>
 
-                {/* Main Content (Map + Schedule) */}
-                <div className="flex-1 flex flex-col h-full bg-[#0f0f0f]/40 backdrop-blur-sm overflow-hidden">
-                  <div className="min-h-44 border-b border-white/5 bg-[#0f0f0f]/80 backdrop-blur-3xl flex flex-col justify-center px-10 py-5 shadow-sm">
-                    <div className="flex flex-wrap justify-between items-end gap-4 mb-4">
-                      <div>
-                        <h2 className="text-xs font-bold text-[#1488fc] uppercase tracking-[0.3em] mb-1">Adventure to</h2>
-                        <h3 className="text-5xl font-serif italic tracking-wide">{tripData.destination}</h3>
+                {/* Main Content (Header + Timeline + Schedule + Interactive Map) */}
+                <div className="flex-1 min-w-0 flex flex-col h-full bg-[#0B0D10]/70 overflow-hidden">
+                  <div className="border-b border-white/[0.06] bg-[#0D1015]/90 flex flex-col justify-center px-4 sm:px-6 md:px-8 pt-4 pb-2 min-w-0">
+                    <div className="flex flex-wrap justify-between items-end gap-3 mb-1 min-w-0">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-[#E5C9A0] mb-0.5">Itinerary</p>
+                        <h3 className="text-2xl sm:text-3xl md:text-4xl font-serif tracking-tight text-white break-words">
+                          {tripData.destination}
+                        </h3>
                       </div>
-                      <div className="flex gap-2">
-                        <span className="text-[10px] font-bold px-3 py-1.5 bg-amber-500/10 text-amber-500 border border-amber-500/20 rounded-full flex items-center gap-1.5 uppercase tracking-widest">
-                          <CloudSun className="h-3 w-3" />
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs px-3 py-1.5 bg-[#151921] text-zinc-200 border border-white/[0.08] rounded-lg flex items-center gap-1.5">
+                          <CloudSun className="h-3.5 w-3.5 text-[#E5C9A0]" />
                           <WeatherBadge tripData={tripData} day={currentDayPlan} />
                         </span>
-                        <span className="text-[10px] font-bold px-3 py-1.5 bg-blue-500/10 text-blue-200 border border-blue-500/20 rounded-full flex items-center gap-1.5 uppercase tracking-widest">
-                          <CalendarDays className="h-3 w-3" />
-                          {formatMonthDay(currentDayDate)}
+                        <span className="font-mono text-xs px-3 py-1.5 bg-[#151921] text-zinc-200 border border-white/[0.08] rounded-lg flex items-center gap-1.5 tabular-nums">
+                          <CalendarDays className="h-3.5 w-3.5 text-zinc-400" />
+                          {formatMonthDay(currentDayDate)} · {tripData.duration}d
                         </span>
-                        <span className="text-[10px] font-bold px-3 py-1.5 bg-white/5 border border-white/10 rounded-full tracking-widest uppercase">{tripData.duration} DAYS</span>
+                        <button
+                          type="button"
+                          onClick={returnToLanding}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 bg-[#151921] hover:bg-[#1b202b] border border-white/10 rounded-lg text-zinc-200 transition"
+                        >
+                          <Plus className="h-3.5 w-3.5 text-zinc-400" />
+                          New trip
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsVentureOpen(true)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-white transition"
+                        >
+                          <Bot className="h-3.5 w-3.5" />
+                          Edit itinerary
+                        </button>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3">
-                      {tripStats.map((stat) => (
-                        <div key={stat.label} className="flex items-center gap-2 rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2">
-                          <stat.icon className="w-4 h-4 text-blue-400" />
-                          <span className="text-[9px] font-black uppercase tracking-widest text-zinc-500">{stat.label}</span>
-                          <span className="ml-auto text-xs font-black text-white">{stat.value}</span>
-                        </div>
-                      ))}
-                      <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-2">
-                        <CreditCard className="w-4 h-4 text-emerald-400" />
-                        <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">Daily avg</span>
-                        <span className="ml-auto text-xs font-black text-white">{tripData.currencySymbol || '$'}{averageDailyCost.toLocaleString()}</span>
-                      </div>
-                    </div>
-                    <div className="relative -mx-2 overflow-x-auto px-2 pb-4 scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent">
+
+                    <div className="relative -mx-2 overflow-x-auto px-2 pb-1 scrollbar-hide min-w-0">
                       <TimelineRail
                         items={timelineItems}
                         labelAngle={0}
                         size="md"
                         gapClassName="gap-0"
-                        className="min-w-max overflow-visible px-0"
+                        className="min-w-max overflow-visible px-0 py-10"
                         railClassName="left-16 right-16"
                         itemClassName="w-32 shrink-0"
-                        labelClassName="max-w-28 overflow-hidden text-ellipsis text-center text-[11px]"
+                        labelClassName="max-w-[116px] overflow-hidden text-ellipsis text-center text-xs"
                         captionClassName="text-[11px]"
                         contentStyle={{ minWidth: timelineMinWidth }}
                       />
                     </div>
                   </div>
 
-                  <div className="flex-1 flex flex-col lg:flex-row p-6 gap-6 overflow-hidden">
-                    <div className="w-full lg:w-[380px] flex flex-col gap-4 overflow-y-auto scrollbar-hide pr-2 pb-28">
+                  {/* Mobile summary bar (< md) */}
+                  <div className="flex md:hidden flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0D1015]/85 px-4 py-2.5">
+                    <div>
+                      <span className="block text-[10px] text-zinc-400">Estimated total</span>
+                      <div className="font-mono text-sm font-semibold text-white tabular-nums">
+                        {tripData.currencySymbol || "$"}
+                        {tripData.totalEstimatedCost.toLocaleString()}
+                        <span className="ml-1.5 text-[11px] font-normal text-emerald-400">
+                          ({tripData.currencySymbol || "$"}
+                          {averageDailyCost.toLocaleString()}/day)
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTravelDrawerTab("flights");
+                          setTravelDrawerOpen(true);
+                        }}
+                        className="rounded-lg bg-white/[0.06] border border-white/10 px-2.5 py-1.5 text-xs font-medium text-white"
+                      >
+                        Compare live
+                      </button>
+                      {isSignedIn ? (
+                        <button
+                          type="button"
+                          disabled={saveStatus === "saving" || saveStatus === "saved"}
+                          onClick={saveCurrentTrip}
+                          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                        >
+                          {saveStatus === "saved" ? "Saved" : "Save"}
+                        </button>
+                      ) : (
+                        <AuthSignInWrapper>
+                          <button
+                            type="button"
+                            className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+                          >
+                            Sign in
+                          </button>
+                        </AuthSignInWrapper>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex-1 min-h-0 min-w-0 flex flex-col lg:flex-row p-4 sm:p-5 md:p-6 gap-5 overflow-y-auto lg:overflow-hidden">
+                    <div className="w-full lg:w-[370px] xl:w-[400px] min-w-0 flex flex-col gap-3 lg:overflow-y-auto scrollbar-hide pr-1 lg:pb-12">
                       {!currentDayPlan ? (
-                        <div className="flex-1 flex flex-col items-center justify-center py-20 text-center opacity-40">
-                          <Sparkles className="w-8 h-8 mb-4" />
-                          <p className="text-[10px] font-bold uppercase tracking-widest">Awaiting Intelligence</p>
-                          <p className="text-[9px] mt-1">Complete your discovery chat to build this view.</p>
+                        <div className="flex-1 flex flex-col items-center justify-center py-20 text-center opacity-50">
+                          <Sparkles className="w-6 h-6 mb-3 text-[#E5C9A0]" />
+                          <p className="text-sm font-medium text-white">No stops yet</p>
+                          <p className="text-xs text-zinc-400 mt-1">
+                            Complete your trip brief to populate the schedule.
+                          </p>
                         </div>
                       ) : (
                         <>
-                          <div className="mb-2">
-                            <div className="flex items-center justify-between gap-3">
-                              <h4 className="text-[10px] font-bold flex items-center gap-3 text-[#5a5a5f] uppercase tracking-[0.2em]"><span className="w-8 h-8 rounded-xl bg-[#1488fc]/10 text-[#1488fc] flex items-center justify-center text-xs font-black shadow-inner">{activeDay}</span><span>{currentDayPlan.label}</span><span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-1 text-[9px] text-blue-200">{formatMonthDay(currentDayDate)}</span></h4>
-                              <span className="text-[9px] font-black uppercase tracking-widest text-emerald-400">{tripData.currencySymbol || '$'}{activeDayCost.toLocaleString()}</span>
-                            </div>
+                          <div className="flex items-center justify-between gap-3 pb-1 min-w-0">
+                            <h4 className="text-xs font-medium flex items-center gap-2.5 text-zinc-300 min-w-0 flex-1">
+                              <span className="font-mono w-7 h-7 shrink-0 rounded-lg bg-[#191E26] border border-white/10 text-[#E5C9A0] flex items-center justify-center text-xs font-semibold">
+                                {activeDay}
+                              </span>
+                              <span className="text-sm font-semibold text-white truncate">
+                                {currentDayPlan.label}
+                              </span>
+                            </h4>
+                            <span className="font-mono text-xs font-medium text-emerald-400 tabular-nums shrink-0">
+                              {tripData.currencySymbol || "$"}
+                              {activeDayCost.toLocaleString()}
+                            </span>
                           </div>
+
                           {currentDayPlan.activities.map((activity, idx) => {
-                            const detailsUrl = activity.bookingUrl || (activity.type === "flight" ? googleFlightsSearchUrl(`${activity.name} ${tripData.destination}`) : "");
+                            const detailsUrl =
+                              activity.bookingUrl ||
+                              (activity.type === "flight"
+                                ? googleFlightsSearchUrl(`${activity.name} ${tripData.destination}`)
+                                : "");
+                            const isSelected = mapFocusQuery === activity.locationQuery;
 
                             return (
-                            <motion.div key={idx} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.05 }} onClick={() => setMapFocusQuery(activity.locationQuery)} className={`cursor-pointer group min-h-fit p-5 rounded-2xl border transition-all duration-300 relative overflow-visible ${mapFocusQuery === activity.locationQuery ? 'bg-[#1488fc] text-white border-transparent shadow-2xl shadow-blue-500/40 scale-[1.02]' : 'bg-[#1e1e22] border-white/5 hover:border-[#1488fc]/50 hover:bg-[#25252a]'}`}>
-                              {mapFocusQuery === activity.locationQuery && <div className="absolute top-0 right-0 p-2 opacity-50"><MapPin className="w-4 h-4" /></div>}
-                              <div className="flex justify-between items-start mb-3"><span className={`text-[9px] font-bold uppercase tracking-widest ${mapFocusQuery === activity.locationQuery ? 'text-blue-100' : 'text-[#1488fc]'}`}>{activity.time}</span><span className={`text-[9px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${mapFocusQuery === activity.locationQuery ? 'bg-white/20' : 'bg-white/5 text-[#8a8a8f]'}`}>{activity.type}</span></div>
-                              <h5 className="font-bold text-sm tracking-tight flex items-center">
-                                {activity.name}
-                                {typeof activity.rating === "number" && <StarRating rating={activity.rating} />}
-                              </h5>
-                              <p className={`text-[11px] mt-2 leading-relaxed ${mapFocusQuery === activity.locationQuery ? 'text-blue-50/80' : 'text-[#8a8a8f]'}`}>{activity.description}</p>
-                              {activity.type === "flight" && (
-                                <div className={`mt-3 rounded-xl border px-3 py-2 text-[10px] leading-5 ${mapFocusQuery === activity.locationQuery ? 'border-white/15 bg-white/10 text-blue-50' : 'border-blue-400/20 bg-blue-500/10 text-blue-100'}`}>
-                                  Fare estimate. Compare live route prices on Google Flights before booking.
+                              <motion.div
+                                key={`${activeDay}-${idx}`}
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: idx * 0.04 }}
+                                onClick={() =>
+                                  setMapFocusQuery(isSelected ? null : activity.locationQuery)
+                                }
+                                className={`cursor-pointer group p-4 rounded-xl border transition-all duration-200 min-w-0 ${
+                                  isSelected
+                                    ? "bg-blue-500/[0.09] border-blue-500/70 shadow-lg shadow-black/25"
+                                    : "bg-[#13161C] border-white/[0.07] hover:border-white/20 hover:bg-[#171B23]"
+                                }`}
+                              >
+                                <div className="flex justify-between items-center gap-2 mb-2 min-w-0">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span
+                                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold ${
+                                        isSelected
+                                          ? "bg-blue-600 text-white"
+                                          : "bg-white/[0.06] text-[#E5C9A0]"
+                                      }`}
+                                    >
+                                      {idx + 1}
+                                    </span>
+                                    <span className="font-mono text-xs text-zinc-400 tabular-nums truncate">
+                                      {activity.time}
+                                    </span>
+                                  </div>
+                                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white/[0.04] text-zinc-400 capitalize shrink-0">
+                                    {activity.type}
+                                  </span>
                                 </div>
-                              )}
-                              <div className={`mt-5 pt-3 border-t flex justify-between items-center ${mapFocusQuery === activity.locationQuery ? 'border-white/10' : 'border-white/5'}`}><span className="text-xs font-black">{tripData.currencySymbol || '$'}{activity.estimatedCost}</span><div className="flex gap-4">{detailsUrl && <a href={detailsUrl} target="_blank" rel="noopener noreferrer" className={`text-[9px] font-bold uppercase tracking-widest border-b ${mapFocusQuery === activity.locationQuery ? 'text-white border-white/40' : 'text-[#1488fc] border-[#1488fc]/40'}`} onClick={(e) => e.stopPropagation()}>{activity.type === "flight" ? "Flights" : "Details"}</a>}<button className="text-[9px] font-bold uppercase tracking-widest opacity-60 border-b border-transparent hover:opacity-100" onClick={(e) => { e.stopPropagation(); setMapFocusQuery(activity.locationQuery); }}>Map</button></div></div>
-                            </motion.div>
-                          )})}
+
+                                <h5 className="font-semibold text-sm text-white flex items-center flex-wrap gap-y-1 break-words min-w-0">
+                                  {activity.name}
+                                  {typeof activity.rating === "number" && (
+                                    <StarRating rating={activity.rating} />
+                                  )}
+                                </h5>
+                                <p className="text-xs mt-1.5 leading-relaxed text-zinc-400 break-words">
+                                  {activity.description}
+                                </p>
+
+                                {activity.type === "flight" && (
+                                  <div className="mt-2.5 rounded-lg border border-white/[0.07] bg-[#0B0D10]/60 px-3 py-2 text-[11px] text-zinc-300 break-words">
+                                    Compare live departures or verify fare on Google Flights before
+                                    booking.
+                                  </div>
+                                )}
+
+                                <div className="mt-3.5 pt-2.5 border-t border-white/[0.06] flex flex-wrap justify-between items-center gap-2 min-w-0">
+                                  <span className="font-mono text-xs font-semibold text-white tabular-nums">
+                                    {tripData.currencySymbol || "$"}
+                                    {Number(activity.estimatedCost || 0).toLocaleString()}
+                                  </span>
+                                  <div className="flex flex-wrap gap-3 items-center">
+                                    {(activity.type === "flight" || activity.type === "hotel") && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setTravelDrawerTab(
+                                            activity.type === "flight" ? "flights" : "hotels"
+                                          );
+                                          setTravelDrawerOpen(true);
+                                        }}
+                                        className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition"
+                                      >
+                                        {activity.type === "flight" ? "Swap flight" : "Swap stay"}
+                                      </button>
+                                    )}
+                                    {detailsUrl && (
+                                      <a
+                                        href={detailsUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-xs font-medium text-blue-400 hover:text-blue-300 transition"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        {activity.type === "flight" ? "Flights" : "Details"}
+                                      </a>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="text-xs font-medium text-zinc-400 hover:text-white transition"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setMapFocusQuery(activity.locationQuery);
+                                      }}
+                                    >
+                                      Focus pin
+                                    </button>
+                                  </div>
+                                </div>
+                              </motion.div>
+                            );
+                          })}
                         </>
                       )}
                     </div>
-                    <div className="flex-1 rounded-3xl overflow-hidden ring-1 ring-white/[0.08] shadow-2xl relative bg-[#1e1e22] min-h-[360px]">
-                      {hasMapsKey ? (
-                        <iframe title="Trip map" width="100%" height="100%" style={{ border: 0, filter: 'invert(90%) hue-rotate(180deg) contrast(110%) brightness(95%)' }} loading="lazy" allowFullScreen src={mapUrl}></iframe>
-                      ) : (
-                        <div className="h-full min-h-[360px] flex flex-col items-center justify-center text-center p-10">
-                          <MapPin className="w-12 h-12 text-blue-500 mb-5" />
-                          <p className="text-xs font-black uppercase tracking-[0.2em] text-white mb-2">{displayQuery}</p>
-                          <p className="max-w-sm text-[11px] leading-relaxed text-[#8a8a8f]">Add NEXT_PUBLIC_GOOGLE_MAPS_API_KEY to enable the embedded operating map. Location focus still updates as you select itinerary items.</p>
-                          <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayQuery)}`} target="_blank" rel="noopener noreferrer" className="mt-6 rounded-full bg-white/10 px-5 py-2 text-[10px] font-black uppercase tracking-widest text-white hover:bg-white/15">Open Maps</a>
-                        </div>
-                      )}
-                      <div className="absolute inset-0 pointer-events-none border-[12px] border-[#0f0f0f] rounded-3xl" />
+
+                    <div className="flex-1 min-w-0 rounded-2xl overflow-hidden border border-white/[0.08] shadow-xl relative bg-[#0B0D10] min-h-[340px]">
+                      <TripMap
+                        destination={tripData.destination}
+                        mapQuery={baseQuery}
+                        activities={currentDayPlan?.activities || []}
+                        focusedQuery={mapFocusQuery}
+                        onSelectActivity={(query) => setMapFocusQuery(query || null)}
+                      />
                     </div>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* VIEW: SETTINGS (AUTONOMY) */}
-            {activeLayer === "settings" && (
-              !isSignedIn ? (
-                <LockedView title="Agent Intelligence" description="Autonomy thresholds and custom trust-dial settings are encrypted within your secure intelligence profile." icon={Settings} />
+            {/* VIEW: SETTINGS */}
+            {activeLayer === "settings" &&
+              (!isSignedIn ? (
+                <LockedView
+                  title="Traveler Preferences"
+                  description="Sign in to save your default seat, meal, budget, and accessibility preferences across sessions."
+                  icon={Settings}
+                />
               ) : (
-                <div className="flex-1 p-12 overflow-y-auto scrollbar-hide">
+                <div className="flex-1 p-8 md:p-12 overflow-y-auto scrollbar-hide">
                   <div className="max-w-4xl">
-                    <h1 className="text-5xl font-serif italic tracking-wide mb-4">Account Settings</h1>
-                    <p className="text-[#8a8a8f] text-xs font-bold uppercase tracking-[0.3em] mb-10">Set the default traveler details Venture should remember while planning</p>
-                    
-                    <div className="mb-8 p-8 rounded-3xl bg-[#1e1e22] ring-1 ring-white/[0.08] shadow-2xl">
-                      <div className="mb-8 flex items-start justify-between gap-6">
+                    <div className="flex items-center justify-between gap-4 mb-2">
+                      <h1 className="text-3xl md:text-4xl font-serif tracking-tight text-white">
+                        Traveler preferences
+                      </h1>
+                      <button
+                        type="button"
+                        onClick={() => setActiveLayer("chat")}
+                        className="rounded-lg border border-white/10 bg-[#151921] px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-[#1b202b]"
+                      >
+                        Back to planner
+                      </button>
+                    </div>
+                    <p className="text-zinc-400 text-sm mb-8">
+                      Defaults saved here are included automatically whenever you generate a trip.
+                    </p>
+
+                    <div className="mb-6 p-6 md:p-8 rounded-2xl bg-[#13161C] border border-white/[0.08]">
+                      <div className="mb-6 flex items-start justify-between gap-6">
                         <div>
-                          <h2 className="text-xl font-black uppercase tracking-tight mb-2">Traveler Profile</h2>
-                          <p className="text-[11px] leading-6 text-[#8a8a8f]">These defaults are sent with trip requests so Venture can avoid asking for the same details every time.</p>
+                          <h2 className="text-lg font-semibold text-white mb-1">
+                            Traveler profile
+                          </h2>
+                          <p className="text-xs text-zinc-400">
+                            Personalize seating, dietary needs, and comfort tier.
+                          </p>
                         </div>
-                        <UserButton appearance={{ elements: { userButtonAvatarBox: "w-10 h-10 rounded-xl" } }} />
+                        <AuthAvatar sizeClass="w-10 h-10 rounded-xl" />
                       </div>
 
                       <div className="grid gap-4 md:grid-cols-2">
@@ -1053,8 +1513,7 @@ export default function PlannerPage() {
                           onChange={(value) =>
                             setProfile({
                               ...profile,
-                              seatPreference:
-                                value as TravelerProfile["seatPreference"],
+                              seatPreference: value as TravelerProfile["seatPreference"],
                             })
                           }
                         />
@@ -1070,8 +1529,7 @@ export default function PlannerPage() {
                           onChange={(value) =>
                             setProfile({
                               ...profile,
-                              mealPreference:
-                                value as TravelerProfile["mealPreference"],
+                              mealPreference: value as TravelerProfile["mealPreference"],
                             })
                           }
                         />
@@ -1092,9 +1550,9 @@ export default function PlannerPage() {
                         />
                         <div className="md:col-span-2">
                           <SettingsTextArea
-                            label="Accessibility and mobility"
+                            label="Accessibility & mobility"
                             value={profile.accessibilityNeeds}
-                            placeholder="Wheelchair user, limited walking, stroller access, sensory-friendly spaces, elevator access, accessible bathrooms..."
+                            placeholder="Step-free hotels, elevator access, minimal walking segments..."
                             onChange={(value) =>
                               setProfile({
                                 ...profile,
@@ -1106,166 +1564,199 @@ export default function PlannerPage() {
                       </div>
                     </div>
 
-                    <div className="p-10 rounded-3xl bg-[#1e1e22] ring-1 ring-white/[0.08] shadow-2xl">
-                      <div className="flex justify-between items-center mb-10">
+                    <div className="p-6 md:p-8 rounded-2xl bg-[#13161C] border border-white/[0.08]">
+                      <div className="flex justify-between items-center mb-6">
                         <div>
-                          <h2 className="text-xl font-black uppercase tracking-tight mb-2">Autonomy Dial</h2>
-                          <p className="text-[10px] text-[#8a8a8f] font-bold uppercase tracking-widest">Current Mode: {profile.autonomyLevel}</p>
+                          <h2 className="text-lg font-semibold text-white mb-1">
+                            Planning autonomy
+                          </h2>
+                          <p className="text-xs text-zinc-400">
+                            Mode: <span className="text-[#E5C9A0] capitalize">{profile.autonomyLevel}</span>
+                          </p>
                         </div>
-                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${profile.autonomyLevel === 'autonomous' ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/40' : 'bg-white/5 text-zinc-700'}`}>
-                          <Sparkles className="w-6 h-6" />
+                        <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-[#E5C9A0]">
+                          <Sparkles className="w-5 h-5" />
                         </div>
                       </div>
 
-                      <input 
-                        type="range" 
-                        min="0" 
-                        max="2" 
-                        step="1" 
-                        value={profile.autonomyLevel === 'manual' ? 0 : profile.autonomyLevel === 'hybrid' ? 1 : 2} 
+                      <input
+                        type="range"
+                        min="0"
+                        max="2"
+                        step="1"
+                        value={
+                          profile.autonomyLevel === "manual"
+                            ? 0
+                            : profile.autonomyLevel === "hybrid"
+                              ? 1
+                              : 2
+                        }
                         onChange={(e) => {
-                          const val = parseInt(e.target.value);
-                          setProfile({...profile, autonomyLevel: val === 0 ? 'manual' : val === 1 ? 'hybrid' : 'autonomous'});
-                        }} 
-                        className="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600 mb-6" 
+                          const val = parseInt(e.target.value, 10);
+                          setProfile({
+                            ...profile,
+                            autonomyLevel: val === 0 ? "manual" : val === 1 ? "hybrid" : "autonomous",
+                          });
+                        }}
+                        className="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600 mb-4"
                       />
-                      
-                      <div className="grid grid-cols-3 text-center">
-                        <div className={`text-[10px] font-black uppercase tracking-widest transition-colors ${profile.autonomyLevel === 'manual' ? 'text-white' : 'text-zinc-600'}`}>Manual Approval</div>
-                        <div className={`text-[10px] font-black uppercase tracking-widest transition-colors ${profile.autonomyLevel === 'hybrid' ? 'text-white' : 'text-zinc-600'}`}>Hybrid</div>
-                        <div className={`text-[10px] font-black uppercase tracking-widest transition-colors ${profile.autonomyLevel === 'autonomous' ? 'text-white' : 'text-zinc-600'}`}>Full Autonomy</div>
-                      </div>
 
-                      <div className="mt-12 p-6 rounded-2xl bg-white/5 border border-white/10 space-y-4">
-                        <div className="flex justify-between items-center">
-                          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Auto-rebook delays</span>
-                          <div className={`w-8 h-4 rounded-full relative ${profile.autonomyLevel === 'autonomous' ? 'bg-blue-600' : 'bg-zinc-700'}`}>
-                            <div className={`absolute top-1 w-2 h-2 bg-white rounded-full transition-all ${profile.autonomyLevel === 'autonomous' ? 'right-1' : 'left-1'}`} />
-                          </div>
+                      <div className="grid grid-cols-3 text-center text-xs font-medium">
+                        <div
+                          className={
+                            profile.autonomyLevel === "manual" ? "text-white" : "text-zinc-500"
+                          }
+                        >
+                          Manual approval
                         </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Seat selection</span>
-                          <div className={`w-8 h-4 rounded-full relative ${profile.autonomyLevel !== 'manual' ? 'bg-blue-600' : 'bg-zinc-700'}`}>
-                            <div className={`absolute top-1 w-2 h-2 bg-white rounded-full transition-all ${profile.autonomyLevel !== 'manual' ? 'right-1' : 'left-1'}`} />
-                          </div>
+                        <div
+                          className={
+                            profile.autonomyLevel === "hybrid" ? "text-white" : "text-zinc-500"
+                          }
+                        >
+                          Hybrid
+                        </div>
+                        <div
+                          className={
+                            profile.autonomyLevel === "autonomous" ? "text-white" : "text-zinc-500"
+                          }
+                        >
+                          Full autonomy
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
-              )
-            )}
+              ))}
           </motion.div>
         )}
       </AnimatePresence>
 
-      {hasPlan && (
-        <>
-          <button
-            onClick={() => setIsVentureOpen(true)}
-            className="absolute bottom-6 right-6 z-[70] inline-flex items-center gap-3 rounded-full border border-blue-300/30 bg-[#1488fc] px-5 py-3 text-xs font-black uppercase tracking-[0.18em] text-white shadow-2xl shadow-blue-500/30 transition hover:bg-[#1a94ff]"
-          >
-            <Bot className="h-4 w-4" />
-            Venture
-          </button>
+      {hasPlan && activeLayer === "chat" && (
+        <TravelOptionsDrawer
+          isOpen={travelDrawerOpen}
+          initialTab={travelDrawerTab}
+          tripData={tripData}
+          onClose={() => setTravelDrawerOpen(false)}
+          onSelectFlight={handleSelectFlight}
+          onSelectHotel={handleSelectHotel}
+          onUpdateOptions={(updates) => setTripData({ ...tripData, ...updates })}
+        />
+      )}
 
-          <AnimatePresence>
-            {isVentureOpen && (
+      {hasPlan && activeLayer === "chat" && (
+        <AnimatePresence>
+          {isVentureOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[500] flex justify-end bg-black/50 backdrop-blur-sm"
+              onClick={() => setIsVentureOpen(false)}
+            >
               <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="absolute inset-0 z-[80] flex bg-black/35 backdrop-blur-sm"
-                onClick={() => setIsVentureOpen(false)}
+                initial={{ x: "100%", opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: "100%", opacity: 0 }}
+                transition={{ type: "spring", damping: 30, stiffness: 280 }}
+                onClick={(event) => event.stopPropagation()}
+                className="w-full max-w-lg h-full bg-[#111419] border-l border-white/[0.08] shadow-2xl flex flex-col"
               >
-                <motion.div
-                  initial={{ y: "100%", opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: "100%", opacity: 0 }}
-                  transition={{ type: "spring", damping: 28, stiffness: 260 }}
-                  onClick={(event) => event.stopPropagation()}
-                  className="w-full h-full bg-[#151a22] shadow-2xl flex flex-col"
+                <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white">
+                      <Bot className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-white">Venture editor</p>
+                      <p className="text-xs text-zinc-400">Refine stops, pace, or budget</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setIsVentureOpen(false)}
+                    className="rounded-lg border border-white/10 bg-white/[0.04] p-2 text-zinc-400 transition hover:text-white"
+                    aria-label="Close trip editor"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div
+                  ref={ventureScrollRef}
+                  className="flex-1 space-y-3 overflow-y-auto px-5 py-4 scrollbar-hide"
                 >
-                  <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-blue-500 text-white">
-                        <Bot className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-black uppercase tracking-[0.18em] text-white">Venture</p>
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-blue-200">Trip editor</p>
+                  {ventureMessages.map((message, index) => (
+                    <div
+                      key={`${message.role}-${index}`}
+                      className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                    >
+                      <div
+                        className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6 break-words overflow-hidden ${
+                          message.role === "user"
+                            ? "bg-blue-600 text-white"
+                            : "border border-white/[0.08] bg-[#161A22] text-zinc-200"
+                        }`}
+                      >
+                        {message.content}
                       </div>
                     </div>
+                  ))}
+                  {isRefiningTrip && (
+                    <div className="flex justify-start">
+                      <div className="inline-flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-[#161A22] px-4 py-3 text-sm text-zinc-300">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#E5C9A0]" />
+                        Updating itinerary...
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-white/[0.08] p-4 space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_REFINEMENTS.map((suggestion) => (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        disabled={isRefiningTrip}
+                        onClick={() => refineCurrentTrip(suggestion)}
+                        className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-zinc-300 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex gap-2.5 rounded-xl border border-white/[0.09] bg-[#0B0D10]/80 p-2">
+                    <textarea
+                      value={ventureInput}
+                      onChange={(event) => setVentureInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.shiftKey) {
+                          event.preventDefault();
+                          refineCurrentTrip();
+                        }
+                      }}
+                      placeholder="Ask Venture to swap an activity, lower cost, or add a day..."
+                      className="min-h-14 flex-1 resize-none bg-transparent px-2.5 py-2 text-sm leading-6 text-white outline-none placeholder:text-zinc-500"
+                    />
                     <button
-                      onClick={() => setIsVentureOpen(false)}
-                      className="rounded-full border border-white/10 bg-white/5 p-2 text-white/60 transition hover:text-white"
+                      type="button"
+                      onClick={() => refineCurrentTrip()}
+                      disabled={!ventureInput.trim() || isRefiningTrip}
+                      className="self-end rounded-lg bg-blue-600 p-3 text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <X className="h-4 w-4" />
+                      {isRefiningTrip ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <SendHorizontal className="h-4 w-4" />
+                      )}
                     </button>
                   </div>
-
-                  <div ref={ventureScrollRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4 scrollbar-hide">
-                    {ventureMessages.map((message, index) => (
-                      <div
-                        key={`${message.role}-${index}`}
-                        className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
-                      >
-                        <div
-                          className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-6 ${
-                            message.role === "user"
-                              ? "bg-[#1488fc] text-white"
-                              : "border border-white/10 bg-white/[0.06] text-[#d8dde6]"
-                          }`}
-                        >
-                          {message.content}
-                        </div>
-                      </div>
-                    ))}
-                    {isRefiningTrip && (
-                      <div className="flex justify-start">
-                        <div className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 text-sm text-[#d8dde6]">
-                          <Loader2 className="h-4 w-4 animate-spin text-blue-300" />
-                          Updating your plan...
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="border-t border-white/10 p-4">
-                    <div className="flex gap-3 rounded-2xl border border-white/12 bg-[#202832] p-2">
-                      <textarea
-                        value={ventureInput}
-                        onChange={(event) => setVentureInput(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" && !event.shiftKey) {
-                            event.preventDefault();
-                            refineCurrentTrip();
-                          }
-                        }}
-                        placeholder="Ask Venture to change hotels, add cheaper flights, slow the pace, swap activities, or compare routes..."
-                        className="min-h-14 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-6 text-white outline-none placeholder:text-white/30"
-                      />
-                      <button
-                        onClick={refineCurrentTrip}
-                        disabled={!ventureInput.trim() || isRefiningTrip}
-                        className="self-end rounded-xl bg-[#1488fc] p-3 text-white transition hover:bg-[#1a94ff] disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {isRefiningTrip ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <SendHorizontal className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-                    <p className="mt-2 text-[10px] leading-5 text-white/35">
-                      Flight prices are estimates here. Venture links you to Google Flights so you can verify live fares before booking.
-                    </p>
-                  </div>
-                </motion.div>
+                </div>
               </motion.div>
-            )}
-          </AnimatePresence>
-        </>
+            </motion.div>
+          )}
+        </AnimatePresence>
       )}
     </div>
   );

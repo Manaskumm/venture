@@ -45,10 +45,10 @@ export default function TimelineRail({
   emphasizeActiveTrail = true,
   labelAngle = 45,
   gapClassName = 'gap-14',
-  lineColorClass = 'bg-zinc-200 dark:bg-zinc-800',
-  lineThickness = 4,
-  dotClass = 'bg-zinc-300 dark:bg-zinc-700',
-  dotActiveClass = 'bg-blue-600 dark:bg-blue-500',
+  lineColorClass = 'bg-white/[0.08]',
+  lineThickness = 3,
+  dotClass = 'bg-zinc-700',
+  dotActiveClass = 'bg-[#E5C9A0]',
   className,
   railClassName,
   itemClassName,
@@ -70,7 +70,7 @@ export default function TimelineRail({
   const topOffset = size === 'sm' ? -22 : -26;
 
   return (
-    <section aria-label='timeline' className={cn('relative w-full overflow-x-auto py-12 px-6', className)}>
+    <section aria-label='timeline' className={cn('relative w-full overflow-x-auto py-11 px-6', className)}>
       {/* Rail */}
       <div
         aria-hidden
@@ -86,7 +86,7 @@ export default function TimelineRail({
 
         {emphasizeActiveTrail && lastActive >= 0 && (
           <div
-            className='absolute left-0 top-0 h-full rounded-full bg-blue-600 dark:bg-blue-500 transition-all duration-500 ease-in-out'
+            className='absolute left-0 top-0 h-full rounded-full bg-[#E5C9A0] transition-all duration-500 ease-in-out'
             style={{
               width: `${items.length > 1 ? (lastActive / (items.length - 1)) * 100 : 0}%`,
             }}
@@ -117,15 +117,16 @@ export default function TimelineRail({
               {item.label && (
                 <span
                   className={cn(
-                    'absolute select-none text-[13px] font-medium whitespace-nowrap text-zinc-500 dark:text-zinc-400',
-                    isActive && 'text-zinc-900 dark:text-zinc-100',
+                    'absolute block max-w-[116px] overflow-hidden text-ellipsis select-none text-xs font-medium whitespace-nowrap text-zinc-500',
+                    isActive && 'text-white',
                     labelClassName
                   )}
                   style={{
-                    top: topOffset - 10,
+                    top: topOffset - 8,
                     transform: `rotate(${-Math.abs(labelAngle)}deg)`,
                     transformOrigin: 'bottom center',
                   }}
+                  title={item.label}
                   aria-hidden
                 >
                   {renderLabel ? renderLabel(item, i) : item.label}
@@ -137,7 +138,7 @@ export default function TimelineRail({
                 <a
                   href={item.href}
                   className={cn(
-                    'relative rounded-full ring-4 ring-white dark:ring-zinc-950 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 hover:scale-125',
+                    'relative rounded-full ring-4 ring-[#0B0D10] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C9A0] hover:scale-125',
                     isActive ? dotActiveClass : dotClass
                   )}
                   style={{ width: dotSize, height: dotSize }}
@@ -148,7 +149,7 @@ export default function TimelineRail({
                   type='button'
                   onClick={item.onClick}
                   className={cn(
-                    'relative rounded-full ring-4 ring-white dark:ring-zinc-950 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 hover:scale-125',
+                    'relative rounded-full ring-4 ring-[#0B0D10] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C9A0] hover:scale-125',
                     isActive ? dotActiveClass : dotClass
                   )}
                   style={{ width: dotSize, height: dotSize }}
@@ -160,7 +161,8 @@ export default function TimelineRail({
               {item.caption && (
                 <span
                   className={cn(
-                    'absolute select-none text-xs whitespace-nowrap text-zinc-600 dark:text-zinc-500',
+                    'absolute block max-w-[116px] overflow-hidden text-ellipsis select-none font-mono text-[11px] whitespace-nowrap text-zinc-500',
+                    isActive && 'text-[#E5C9A0]',
                     captionClassName
                   )}
                   style={{ top: dotSize + 10 }}

@@ -1,45 +1,32 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { AuthProvider } from "@/components/AuthProvider";
+import { TripProvider } from "@/context/TripContext";
+import { isClerkServerConfigured } from "@/lib/env";
 
 export const metadata: Metadata = {
-  title: "Venture | AI Travel Planner",
-  description: "Architect your perfect journey with AI.",
+  title: "Venture — Travel Architecture",
+  description: "Thoughtful, route-aware trip planning with live flights and stays.",
 };
-
-import { ClerkProvider } from "@clerk/nextjs";
-import { TripProvider } from "@/context/TripContext";
-import { Instrument_Serif, Inter } from "next/font/google";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-sans",
-});
-
-const instrumentSerif = Instrument_Serif({
-  weight: "400",
-  style: ["normal", "italic"],
-  subsets: ["latin"],
-  variable: "--font-serif",
-});
 
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const clerkEnabled = isClerkServerConfigured();
+
   return (
-    <ClerkProvider>
-      <html
-        lang="en"
-        className={`h-full antialiased ${inter.variable} ${instrumentSerif.variable}`}
-        suppressHydrationWarning
-      >
-        <body className="min-h-full flex flex-col font-sans" suppressHydrationWarning>
-          <TripProvider>
-            {children}
-          </TripProvider>
-        </body>
-      </html>
-    </ClerkProvider>
+    <html
+      lang="en"
+      className="h-full antialiased"
+      suppressHydrationWarning
+    >
+      <body className="min-h-full flex flex-col font-sans bg-[#0B0D10] text-[#F3F4F6]" suppressHydrationWarning>
+        <AuthProvider clerkEnabled={clerkEnabled}>
+          <TripProvider>{children}</TripProvider>
+        </AuthProvider>
+      </body>
+    </html>
   );
 }

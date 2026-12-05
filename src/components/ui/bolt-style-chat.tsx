@@ -1,23 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import {
   ArrowRight,
+  Bookmark,
   ChevronDown,
-  MessageCircle,
-  SendHorizontal,
+  Compass,
+  Plane,
   SlidersHorizontal,
-  WalletCards,
 } from "lucide-react";
-import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
+import { AuthAvatar } from "@/components/AuthProvider";
 import { GlobePolaroids } from "./cobe-globe-polaroids";
 
 interface BoltChatProps {
   onSend?: (message: string) => void;
+  onOpenSettings?: () => void;
 }
 
 type ExampleTrip = {
   title: string;
+  meta: string;
   description: string;
   prompt: string;
 };
@@ -44,77 +47,34 @@ const emptyTrip: TripBasics = {
 
 const paceOptions = ["Relaxed", "Balanced", "Packed"];
 
-const ventureWords = [
-  "venture",
-  "\u0631\u062d\u0644\u0629", // Arabic
-  "\u65c5\u3059\u308b", // Japanese
-  "\u03c4\u03b1\u03be\u03af\u03b4\u03b9", // Greek
-  "venture",
-  "\u0baa\u0bcb", // Tamil
-  "\u092f\u093e\u0924\u094d\u0930\u093e", // Hindi
-  "\u65c5\u884c", // Chinese
-  "venture",
-  "\uc5ec\ud589", // Korean
-  "\u043f\u043e\u0435\u0437\u0434\u043a\u0430", // Russian
-  "\u0e44\u0e1b", // Thai
-];
-
 const exampleTrips: ExampleTrip[] = [
   {
-    title: "Japan food and culture",
-    description: "Tokyo, Kyoto, Osaka, rail timing, hotels, omakase.",
+    title: "Japan food & culture",
+    meta: "10 days · $8,000",
+    description: "Tokyo, Kyoto, and Osaka with rail timing, ryokan stay, and market walks.",
     prompt:
       "Plan a 10-day Japan food and culture trip from New York for 2 adults in October. Budget is about $8,000 excluding international flights. Include Tokyo, Kyoto, and Osaka, with food neighborhoods, rail timing, hotels, luggage forwarding, one ryokan night, budget ranges, and backup options.",
   },
   {
-    title: "Paris family trip",
-    description: "Kid-friendly pacing, trains, hotels, rainy-day backups.",
+    title: "Paris family getaway",
+    meta: "7 days · $9,500",
+    description: "Boston to Paris & Loire Valley with kid-friendly pacing and trains.",
     prompt:
       "Plan a relaxed 7-day family trip from Boston to Paris and the Loire Valley in June for 2 adults and 2 kids. Budget is $9,500 all-in. Include family rooms, museum pacing, playground breaks, train transfers, budget notes, and rainy-day backup plans.",
   },
   {
     title: "Dubai stopover",
-    description: "Transfers, AED budget, dining, visa notes, desert time.",
+    meta: "5 days · AED 12,000",
+    description: "London to Dubai with desert conservation, dining, and transfers.",
     prompt:
       "Plan a packed 5-day Dubai stopover from London in February for 1 traveler. Budget is AED 12,000. Include fine dining, desert time, airport transfers, visa reminders, heat-safe timing, daily budget ranges, and risk notes.",
   },
 ];
 
-export function BoltStyleChat({ onSend }: BoltChatProps) {
+export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
   const [manualPrompt, setManualPrompt] = useState("");
   const [showTripBasics, setShowTripBasics] = useState(false);
   const [trip, setTrip] = useState<TripBasics>(emptyTrip);
-  const [wordIndex, setWordIndex] = useState(0);
-  const [typedWord, setTypedWord] = useState(ventureWords[0]);
-  const [isDeleting, setIsDeleting] = useState(true);
-  const { isSignedIn } = useUser();
-
-  useEffect(() => {
-    const currentWord = ventureWords[wordIndex];
-    const delay = isDeleting ? 45 : 80;
-
-    const timer = window.setTimeout(() => {
-      if (isDeleting) {
-        if (typedWord.length > 0) {
-          setTypedWord((current) => current.slice(0, -1));
-          return;
-        }
-
-        setWordIndex((current) => (current + 1) % ventureWords.length);
-        setIsDeleting(false);
-        return;
-      }
-
-      if (typedWord.length < currentWord.length) {
-        setTypedWord(currentWord.slice(0, typedWord.length + 1));
-        return;
-      }
-
-      window.setTimeout(() => setIsDeleting(true), 1100);
-    }, delay);
-
-    return () => window.clearTimeout(timer);
-  }, [isDeleting, typedWord, wordIndex]);
 
   const fillExample = (example: ExampleTrip) => {
     setManualPrompt(example.prompt);
@@ -157,105 +117,122 @@ export function BoltStyleChat({ onSend }: BoltChatProps) {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#080b10] text-white">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_68%_42%,rgba(20,136,252,0.34),transparent_36%),linear-gradient(180deg,#09131f_0%,#080b10_55%,#070707_100%)]" />
-      <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#080b10] to-transparent" />
+    <div className="relative h-full overflow-y-auto overflow-x-hidden scrollbar-hide bg-[#0B0D10] text-[#F3F4F6]">
+      <div
+        className="pointer-events-none fixed inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 75% 50% at 25% 20%, rgba(59, 130, 246, 0.08), transparent 60%), radial-gradient(ellipse 60% 45% at 80% 80%, rgba(229, 201, 160, 0.05), transparent 60%)",
+        }}
+      />
 
-      <header className="relative z-20 mx-auto flex w-full max-w-7xl items-center justify-end px-5 py-6 md:px-8">
-        {!isSignedIn ? (
-          <SignInButton mode="modal">
-            <button className="rounded-full border border-white/15 bg-white/10 px-5 py-2 text-xs font-bold text-white transition hover:bg-white/15">
-              Sign In
-            </button>
-          </SignInButton>
-        ) : (
-          <UserButton
-            appearance={{ elements: { userButtonAvatarBox: "w-8 h-8" } }}
-          />
-        )}
+      <header className="relative z-20 mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-5 py-5 md:px-8">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#151922] text-[#E5C9A0]">
+            <Compass className="h-4 w-4" />
+          </div>
+          <span className="font-serif text-xl tracking-tight text-white">Venture</span>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/ventures"
+            prefetch={false}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#151922] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/20 hover:bg-[#1b202b] hover:text-white"
+          >
+            <Bookmark className="h-3.5 w-3.5 text-[#E5C9A0]" />
+            Saved Trips
+          </Link>
+          <AuthAvatar sizeClass="w-8 h-8 rounded-lg" onDemoClick={onOpenSettings} />
+        </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid min-h-[calc(100vh-88px)] w-full max-w-7xl items-start gap-8 px-5 pb-10 md:px-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(430px,0.72fr)]">
-        <section className="relative min-h-[calc(100vh-112px)] py-2 lg:translate-y-8">
-          <div className="pointer-events-none absolute -left-16 top-40 hidden h-[620px] w-[620px] opacity-95 lg:block">
-            <GlobePolaroids className="h-full w-full" speed={0.0022} />
-          </div>
+      <main className="relative z-10 mx-auto grid min-h-[calc(100vh-80px)] w-full max-w-7xl items-start gap-6 lg:gap-8 px-4 pb-12 pt-2 sm:px-6 md:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.82fr)] overflow-x-hidden">
+        <section className="relative min-w-0 flex flex-col justify-between py-2 overflow-hidden">
+          <div className="relative z-10 max-w-xl pt-2">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#141820] px-3 py-1 text-xs font-medium text-zinc-300">
+              <Plane className="h-3.5 w-3.5 text-[#E5C9A0]" />
+              <span>Live Google Flights, stays, and route mapping</span>
+            </div>
 
-          <div className="relative z-10 max-w-3xl -translate-y-3 lg:pt-2">
-            <h1 className="flex max-w-4xl flex-col gap-y-2 text-4xl font-serif italic leading-[1.04] tracking-wide text-white sm:text-6xl lg:text-7xl">
-              <span>Where will you</span>
-              <span className="flex items-center gap-x-3">
-                <span className="flex items-center bg-gradient-to-b from-[#74bbff] via-[#4da5fc] to-white bg-clip-text italic text-transparent">
-                  {typedWord}
-                  <span className="ml-1 inline-block h-[0.82em] w-[0.06em] translate-y-[0.08em] animate-[caret-blink_1s_step-end_infinite] bg-[#74bbff]" />
-                </span>
-                <span>today?</span>
-              </span>
+            <h1 className="font-serif text-4xl font-normal leading-[1.06] tracking-[-0.025em] text-white sm:text-6xl">
+              Where will you <span className="italic text-[#E5C9A0]">venture</span> next?
             </h1>
+
+            <p className="mt-4 max-w-md text-sm leading-relaxed text-zinc-400">
+              Share your destination, rough dates, and travel style. Venture builds a day-by-day route with real flight fares, hotel options, and an interactive map.
+            </p>
           </div>
 
-          <div className="relative mx-auto mt-6 h-[320px] w-[320px] lg:hidden">
-            <GlobePolaroids className="h-full w-full" speed={0.0022} />
+          <div className="pointer-events-none relative mx-auto mt-8 hidden h-[340px] w-[340px] xl:h-[430px] xl:w-[430px] opacity-95 lg:block">
+            <GlobePolaroids className="h-full w-full" speed={0.0018} />
+          </div>
+
+          <div className="relative mx-auto mt-16 h-[220px] w-[220px] sm:mt-14 sm:h-[260px] sm:w-[260px] lg:hidden">
+            <GlobePolaroids className="h-full w-full" speed={0.0018} />
           </div>
         </section>
 
-        <section className="rounded-3xl border border-white/15 bg-[#121820]/95 p-4 shadow-2xl shadow-black/50 backdrop-blur-xl">
-          <div className="mb-4 flex items-center justify-between gap-4">
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-blue-300">
-                Trip request
-              </p>
-              <h2 className="mt-1 text-xl font-black tracking-tight">
-                Start with what you know
-              </h2>
-            </div>
-            <MessageCircle className="h-5 w-5 text-white/35" />
+        <section className="min-w-0 w-full rounded-2xl border border-white/[0.09] bg-[#13161C]/95 p-4 sm:p-6 shadow-xl shadow-black/40 backdrop-blur-xl overflow-hidden">
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold tracking-tight text-white">
+              Plan a new trip
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              Write freely below or expand the structured fields.
+            </p>
           </div>
 
           <label className="block">
             <textarea
               value={manualPrompt}
               onChange={(e) => setManualPrompt(e.target.value)}
-              placeholder="Tell Venture anything: where you want to go, dates, travelers, budget, pace, hotel style, food preferences, must-see places, mobility needs..."
-              className="min-h-40 w-full resize-none rounded-[1.35rem] border border-white/12 bg-[#202832] px-4 py-4 text-sm leading-6 text-white shadow-inner shadow-black/30 outline-none transition placeholder:text-white/28 focus:border-blue-400/70 focus:bg-[#232d39]"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              placeholder="e.g. 6 days in Tokyo and Kyoto from New York in October for 2 adults, $4,500 budget, boutique hotels and local food markets..."
+              className="min-h-32 w-full resize-none rounded-xl border border-white/[0.08] bg-[#0B0D10]/85 px-4 py-3.5 text-sm leading-6 text-white outline-none transition placeholder:text-zinc-500 focus:border-blue-500/60"
             />
           </label>
 
           <button
             type="button"
             onClick={() => setShowTripBasics((current) => !current)}
-            className="mt-3 flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 text-left transition hover:border-blue-400/45 hover:bg-blue-500/10"
+            className="mt-3 flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-2.5 text-left transition hover:border-white/15 hover:bg-white/[0.05]"
           >
-            <span className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.16em] text-white/70">
-              <SlidersHorizontal className="h-4 w-4 text-blue-200" />
-              Customize trip basics
+            <span className="flex items-center gap-2 text-xs font-medium text-zinc-300">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[#E5C9A0]" />
+              Structured trip details
             </span>
             <ChevronDown
-              className={`h-4 w-4 text-white/45 transition ${
+              className={`h-4 w-4 text-zinc-500 transition ${
                 showTripBasics ? "rotate-180" : ""
               }`}
             />
           </button>
 
           {showTripBasics ? (
-            <div className="mt-3 rounded-2xl border border-white/10 bg-black/18 p-3">
+            <div className="mt-3 rounded-xl border border-white/[0.08] bg-[#0B0D10]/60 p-3.5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <TripInput
                   label="Origin"
                   value={trip.origin}
-                  placeholder="New York"
+                  placeholder="New York (JFK)"
                   onChange={(value) => updateTrip("origin", value)}
                 />
                 <TripInput
                   label="Destination"
                   value={trip.destination}
-                  placeholder="Japan"
+                  placeholder="Tokyo & Kyoto"
                   onChange={(value) => updateTrip("destination", value)}
                 />
                 <TripInput
-                  label="Dates"
+                  label="Dates or duration"
                   value={trip.dates}
-                  placeholder="10 days in October"
+                  placeholder="7 days in October"
                   onChange={(value) => updateTrip("dates", value)}
                 />
                 <TripInput
@@ -268,25 +245,24 @@ export function BoltStyleChat({ onSend }: BoltChatProps) {
                   <TripInput
                     label="Budget"
                     value={trip.budget}
-                    placeholder="$8,000 excluding flights"
+                    placeholder="$5,000 including flights"
                     onChange={(value) => updateTrip("budget", value)}
                   />
                 </div>
               </div>
 
               <div className="mt-3">
-                <span className="text-[10px] font-black uppercase tracking-widest text-white/45">
-                  Pace
-                </span>
-                <div className="mt-2 grid grid-cols-3 gap-2">
+                <span className="text-xs font-medium text-zinc-400">Pace</span>
+                <div className="mt-1.5 grid grid-cols-3 gap-2">
                   {paceOptions.map((pace) => (
                     <button
+                      type="button"
                       key={pace}
                       onClick={() => updateTrip("pace", pace)}
-                      className={`rounded-xl border px-3 py-2 text-[10px] font-black uppercase tracking-widest transition ${
+                      className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
                         trip.pace === pace
-                          ? "border-blue-400/70 bg-blue-500 text-white"
-                          : "border-white/10 bg-white/[0.07] text-white/55 hover:text-white"
+                          ? "border-blue-500/70 bg-blue-600 text-white"
+                          : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white"
                       }`}
                     >
                       {pace}
@@ -295,55 +271,61 @@ export function BoltStyleChat({ onSend }: BoltChatProps) {
                 </div>
               </div>
 
-              <label className="mt-3 block space-y-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-white/45">
-                  Special requests
+              <label className="mt-3 block space-y-1.5">
+                <span className="text-xs font-medium text-zinc-400">
+                  Preferences &amp; notes
                 </span>
                 <textarea
                   value={trip.requests}
                   onChange={(e) => updateTrip("requests", e.target.value)}
-                  placeholder="Food preferences, hotel style, must-see places, mobility needs..."
-                  className="min-h-20 w-full resize-none rounded-xl border border-white/10 bg-white/[0.07] px-3 py-3 text-sm leading-6 text-white placeholder-white/25 outline-none transition focus:border-blue-400/70"
+                  placeholder="Dietary needs, hotel style, mobility requirements, must-see places..."
+                  className="min-h-18 w-full resize-none rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-sm leading-5 text-white placeholder-zinc-600 outline-none transition focus:border-blue-500/60"
                 />
               </label>
             </div>
           ) : null}
 
           <button
+            type="button"
             onClick={submit}
             disabled={!canSubmit}
-            className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1488fc] text-sm font-black uppercase tracking-[0.18em] text-white shadow-[0_0_28px_rgba(20,136,252,0.32)] transition hover:bg-[#1a94ff] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Plan Trip
-            <SendHorizontal className="h-4 w-4" />
+            Build itinerary
+            <ArrowRight className="h-4 w-4" />
           </button>
 
-          <div className="mt-5 grid gap-2">
-            {exampleTrips.map((example) => (
-              <button
-                key={example.title}
-                onClick={() => fillExample(example)}
-                className="group rounded-2xl border border-white/10 bg-white/[0.07] p-3 text-left transition hover:border-blue-400/50 hover:bg-blue-500/15"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h3 className="text-xs font-black text-white">
-                      {example.title}
-                    </h3>
-                    <p className="mt-1 text-[11px] leading-5 text-[#aab2bf]">
-                      {example.description}
-                    </p>
+          <div className="mt-5 pt-4 border-t border-white/[0.07] min-w-0">
+            <p className="mb-2.5 text-xs font-medium text-zinc-400">
+              Sample itineraries
+            </p>
+            <div className="grid grid-cols-1 gap-2 min-w-0">
+              {exampleTrips.map((example) => (
+                <button
+                  type="button"
+                  key={example.title}
+                  onClick={() => fillExample(example)}
+                  className="group w-full min-w-0 overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3 text-left transition hover:border-white/20 hover:bg-white/[0.05]"
+                >
+                  <div className="flex items-center justify-between gap-3 min-w-0">
+                    <div className="min-w-0 flex-1 overflow-hidden">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <h3 className="text-sm font-medium text-white break-words">
+                          {example.title}
+                        </h3>
+                        <span className="font-mono text-[11px] text-[#E5C9A0] shrink-0">
+                          {example.meta}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-zinc-400 break-words">
+                        {example.description}
+                      </p>
+                    </div>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-white" />
                   </div>
-                  <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-white/35 transition group-hover:text-blue-200" />
-                </div>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 px-3 py-3 text-[11px] leading-5 text-emerald-100">
-            <WalletCards className="h-4 w-4 shrink-0" />
-            Venture returns an editable itinerary, budget, and risk notes before
-            you commit to bookings.
+                </button>
+              ))}
+            </div>
           </div>
         </section>
       </main>
@@ -363,15 +345,13 @@ function TripInput({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="space-y-2">
-      <span className="text-[10px] font-black uppercase tracking-widest text-white/45">
-        {label}
-      </span>
+    <label className="space-y-1.5">
+      <span className="text-xs font-medium text-zinc-400">{label}</span>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-11 w-full rounded-xl border border-white/10 bg-white/[0.07] px-3 text-sm text-white placeholder-white/25 outline-none transition focus:border-blue-400/70"
+        className="h-10 w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 text-sm text-white placeholder-zinc-600 outline-none transition focus:border-blue-500/60"
       />
     </label>
   );

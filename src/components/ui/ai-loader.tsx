@@ -1,88 +1,24 @@
 "use client";
 
 import * as React from "react";
+import { Compass } from "lucide-react";
 
 interface LoaderProps {
-  size?: number; 
   text?: string;
 }
 
-export const AILoader: React.FC<LoaderProps> = ({ size = 180, text = "Architecting" }) => {
-  const letters = text.split("");
-
+export const AILoader: React.FC<LoaderProps> = ({ text = "Planning your itinerary" }) => {
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0f0f0f]">
-      {/* Background depth */}
-      <div className="absolute inset-0 bg-gradient-to-b from-blue-600/10 via-transparent to-transparent pointer-events-none" />
-      
-      <div
-        className="relative flex items-center justify-center font-bold select-none tracking-[0.2em]"
-        style={{ width: size, height: size }}
-      >
-        <div className="flex gap-1">
-          {letters.map((letter, index) => (
-            <span
-              key={index}
-              className="inline-block text-white opacity-40 animate-loaderLetter"
-              style={{ animationDelay: `${index * 0.1}s` }}
-            >
-              {letter}
-            </span>
-          ))}
-        </div>
-
-        <div
-          className="absolute inset-0 rounded-full animate-loaderCircle border border-white/5"
-        ></div>
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0B0D10]/95 backdrop-blur-md">
+      <div className="relative flex h-20 w-20 items-center justify-center">
+        <div className="absolute inset-0 rounded-full border border-white/10" />
+        <div className="absolute inset-0 rounded-full border-t-2 border-[#E5C9A0] animate-spin" />
+        <Compass className="h-6 w-6 text-[#E5C9A0]" />
       </div>
-
-      <style jsx>{`
-        @keyframes loaderCircle {
-          0% {
-            transform: rotate(0deg);
-            box-shadow:
-              0 4px 10px 0 rgba(56, 189, 248, 0.4) inset,
-              0 8px 15px 0 rgba(0, 93, 255, 0.3) inset,
-              0 20px 30px 0 rgba(30, 64, 175, 0.2) inset;
-          }
-          50% {
-            transform: rotate(180deg);
-            box-shadow:
-              0 4px 10px 0 rgba(96, 165, 250, 0.4) inset,
-              0 8px 5px 0 rgba(2, 132, 199, 0.3) inset,
-              0 20px 30px 0 rgba(0, 93, 255, 0.2) inset;
-          }
-          100% {
-            transform: rotate(360deg);
-            box-shadow:
-              0 4px 10px 0 rgba(56, 189, 248, 0.4) inset,
-              0 8px 15px 0 rgba(0, 93, 255, 0.3) inset,
-              0 20px 30px 0 rgba(30, 64, 175, 0.2) inset;
-          }
-        }
-
-        @keyframes loaderLetter {
-          0%,
-          100% {
-            opacity: 0.2;
-            transform: translateY(0) scale(1);
-            filter: blur(1px);
-          }
-          50% {
-            opacity: 1;
-            transform: translateY(-2px) scale(1.1);
-            filter: blur(0px);
-          }
-        }
-
-        .animate-loaderCircle {
-          animation: loaderCircle 4s linear infinite;
-        }
-
-        .animate-loaderLetter {
-          animation: loaderLetter 2s infinite;
-        }
-      `}</style>
+      <p className="mt-6 font-serif text-2xl tracking-tight text-white">{text}</p>
+      <p className="mt-2 text-xs text-zinc-400">
+        Checking live routes, stays, and day-by-day pacing
+      </p>
     </div>
   );
 };

@@ -168,9 +168,9 @@ export function GlobePolaroids({
         diffuse: 1.4,
         mapSamples: 16000,
         mapBrightness: 7,
-        baseColor: [0.12, 0.16, 0.22],
-        markerColor: [0.35, 0.6, 1],
-        glowColor: [0.12, 0.35, 0.75],
+        baseColor: [0.11, 0.14, 0.19],
+        markerColor: [0.9, 0.79, 0.63],
+        glowColor: [0.16, 0.3, 0.56],
         markerElevation: 0,
         markers: markers.map((marker) => ({
           location: marker.location,
