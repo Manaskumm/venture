@@ -148,22 +148,56 @@ export async function POST(req: Request) {
       }
       const conversation = await discoverTrip(message, history, groqKey, brief);
       if (conversation) {
+        const userText = [...history.filter(t => t.sender === "me").map(t => t.content), message].join(" ");
+        let nextBrief = conversation.tripBrief || brief;
+        const prefLineMatch = nextBrief.match(/^Trip preferences:\s*(.+)$/im);
+        const prefVal = prefLineMatch?.[1]?.trim() || "";
+        const userDeclaredNoPref = /\b(?:no\s*pref|none|anything|whatever|flexible|surprise\s*me|no\s*diet|no\s*restrict)\b/i.test(userText);
+        if (prefVal && /^(?:no\s*preferences?|none|flexible|n\/a|unspecified)[.!]?$/i.test(prefVal) && !userDeclaredNoPref) {
+          nextBrief = nextBrief
+            .split("\n")
+            .filter(line => !/^Trip preferences:/i.test(line))
+            .join("\n");
+        }
+
+        const briefFacts = getPlanningBrief(message, [{ sender: "me", content: nextBrief }, ...history]);
+        const hasDuration = (briefFacts.duration ?? 0) > 0 || /\b\d+\s*(?:day|days|night|nights|week|weeks)\b/i.test(nextBrief);
+        const hasPreferences = /^Trip preferences:\s*\S+/im.test(nextBrief);
         const isComplete = !conversation.nextField && !conversation.followUp;
+
+        if (!hasDuration && (isComplete || ["travelers", "budget", "preferences"].includes(conversation.nextField))) {
+          return NextResponse.json({
+            reply: "How many days would you like your trip to be?",
+            readyToBuild: false,
+            tripBrief: nextBrief,
+            source: "groq",
+          });
+        }
+
+        if (isComplete && !hasPreferences) {
+          return NextResponse.json({
+            reply: "Do you have any preferences for food or dietary needs, pace, hotel style, or must-see activities (or say 'no preferences')?",
+            readyToBuild: false,
+            tripBrief: nextBrief,
+            source: "groq",
+          });
+        }
+
         if (isComplete) {
-          const summaryReply = conversation.tripBrief
-            ? `I have everything I need to plan your trip:\n\n${conversation.tripBrief}\n\nClick "Build trip" above or say "build it" to generate your itinerary with live Google Flights, hotels, map pins, and weather.`
+          const summaryReply = nextBrief
+            ? `I have everything I need to plan your trip:\n\n${nextBrief}\n\nClick "Build trip" above or say "build it" to generate your itinerary with live Google Flights, hotels, map pins, and weather.`
             : `I have everything I need. Click "Build trip" above or say "build it" to generate your itinerary.`;
           return NextResponse.json({
             reply: summaryReply,
             readyToBuild: true,
-            tripBrief: conversation.tripBrief || brief,
+            tripBrief: nextBrief,
             source: "groq",
           });
         }
         return NextResponse.json({
           reply: conversation.followUp,
           readyToBuild: false,
-          tripBrief: conversation.tripBrief || brief,
+          tripBrief: nextBrief,
           source: "groq",
         });
       }

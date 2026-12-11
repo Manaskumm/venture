@@ -144,7 +144,9 @@ type SerpHotelsResponse = {
 export function ensureFutureDate(dateStr: string, minDaysAhead = 14): string {
   const match = dateStr?.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const minDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + minDaysAhead);
+  const maxDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 325);
 
   if (!match) {
     return toIsoDate(minDate);
@@ -155,8 +157,11 @@ export function ensureFutureDate(dateStr: string, minDaysAhead = 14): string {
     return toIsoDate(minDate);
   }
 
-  while (candidate < now) {
+  while (candidate < today) {
     candidate = new Date(candidate.getFullYear() + 1, candidate.getMonth(), candidate.getDate());
+  }
+  if (candidate > maxDate) {
+    return toIsoDate(maxDate);
   }
   return toIsoDate(candidate);
 }
@@ -169,10 +174,7 @@ export function ensureCheckoutAfterCheckin(checkInIso: string, checkOutIso: stri
     : new Date();
 
   if (outMatch) {
-    let outDate = new Date(Number(outMatch[1]), Number(outMatch[2]) - 1, Number(outMatch[3]));
-    while (outDate <= inDate) {
-      outDate = new Date(outDate.getFullYear() + 1, outDate.getMonth(), outDate.getDate());
-    }
+    const outDate = new Date(Number(outMatch[1]), Number(outMatch[2]) - 1, Number(outMatch[3]));
     if (outDate > inDate) {
       return toIsoDate(outDate);
     }
@@ -260,16 +262,35 @@ export async function searchGoogleFlights(params: {
     }
 
     const res = await fetch(`https://serpapi.com/search.json?${query.toString()}`, {
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(18_000),
     });
     const data = (await res.json()) as SerpFlightsResponse;
 
     if (!res.ok || data.error) {
-      return {
-        options: [],
-        googleFlightsUrl: fallbackUrl,
-        error: "Live flights are temporarily unavailable.",
-      };
+      if (tripType === 1 && data.error) {
+        // Retry once as a one-way flight search if round-trip returned no results
+        const oneWayQuery = new URLSearchParams(query);
+        oneWayQuery.set("type", "2");
+        oneWayQuery.delete("return_date");
+        const retryRes = await fetch(`https://serpapi.com/search.json?${oneWayQuery.toString()}`, {
+          signal: AbortSignal.timeout(15_000),
+        });
+        const retryData = (await retryRes.json()) as SerpFlightsResponse;
+        if (retryRes.ok && !retryData.error && (retryData.best_flights?.length || retryData.other_flights?.length)) {
+          data.best_flights = retryData.best_flights;
+          data.other_flights = retryData.other_flights;
+          data.search_metadata = retryData.search_metadata;
+          delete data.error;
+        }
+      }
+      if (!res.ok || data.error) {
+        console.warn("SerpApi Google Flights error:", data.error || res.statusText);
+        return {
+          options: [],
+          googleFlightsUrl: fallbackUrl,
+          error: data.error || "No live flights found for this route and date.",
+        };
+      }
     }
 
     const googleFlightsUrl = data.search_metadata?.google_flights_url || fallbackUrl;
