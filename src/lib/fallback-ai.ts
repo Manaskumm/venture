@@ -1124,7 +1124,7 @@ export function generateFallbackDiscoveryReply(
   const hasTravelers = /^Travelers:[ \t]*\S/im.test(fullText) ||
     /\b(?:\d+[ \t]*(?:adults?|kids?|children|travelers?|people|persons?|guests?)|solo|just me|by myself)\b/i.test(fullText);
   const hasBudget = /^Budget:[ \t]*\S/im.test(fullText) ||
-    /[$€£₹¥]\s*\d|\b(?:usd|eur|gbp|inr|aed|cad|aud|jpy)\s*\d|\d[\d,.]*\s*(?:usd|eur|gbp|inr|aed|cad|aud|jpy|dollars?|euros?|pounds?|yen)\b|\bbudget(?: is)?\s+\d/i.test(fullText);
+    /[$€£₹¥][ \t]*\d|\d[\d,.]*[ \t]*[$€£₹¥]|\b(?:usd|eur|gbp|inr|aed|cad|aud|jpy)\s*\d|\d[\d,.]*\s*(?:usd|eur|gbp|inr|aed|cad|aud|jpy|dollars?|euros?|pounds?|yen)\b|\bbudget(?: is)?\s+\d/i.test(fullText);
 
   const nextQuestion = [
     !destination && DISCOVERY_QUESTIONS.destination,
@@ -1284,6 +1284,129 @@ function extractCurrentTripFromRefinement(message: string): { trip: TripData; re
   return null;
 }
 
+type Meal = "breakfast" | "lunch" | "dinner";
+type Restaurant = {
+  name: string;
+  url: string;
+  costUsd: number;
+  vegan?: boolean;
+  area?: RegExp;
+};
+
+const MEALS = {
+  breakfast: { times: ["08:00"], start: 6, end: 11 },
+  lunch: { times: ["12:30", "12:00", "13:00", "13:30"], start: 11, end: 16 },
+  dinner: { times: ["19:00", "19:30", "18:30", "20:00"], start: 17, end: 24 },
+} satisfies Record<Meal, { times: string[]; start: number; end: number }>;
+
+const RESTAURANTS: Record<string, Restaurant[]> = {
+  Tokyo: [
+    { name: "Asakusa Gyukatsu", url: "https://www.gyukatsu-motomura.com/store/AsakusaGyukatsu", costUsd: 20, area: /\b(asakusa|senso-ji|nakamise)\b/i },
+    { name: "Asakusa Mugitoro Main Restaurant", url: "https://www.mugitoro.co.jp/en/honten/", costUsd: 40, area: /\b(asakusa|senso-ji|nakamise)\b/i },
+    { name: "AFURI Harajuku", url: "https://www.afuri.com/findus/", costUsd: 16, area: /\b(harajuku|shibuya|meiji|omotesando)\b/i },
+    { name: "T's Tantan Gransta Tokyo", url: "https://ts-restaurant.jp/tantan/", costUsd: 15, vegan: true },
+    { name: "AIN SOPH. Journey Shinjuku", url: "https://en.ain-soph.jp/journey-shinjuku", costUsd: 25, vegan: true },
+  ],
+  Kyoto: [
+    { name: "AIN SOPH. Journey Kyoto", url: "https://en.ain-soph.jp/journey-kyoto", costUsd: 25, vegan: true },
+    { name: "ICHIRAN Kyoto Kawaramachi", url: "https://en.ichiran.com/shop/kinki/kyoto-kawaramachi/", costUsd: 15 },
+  ],
+  Osaka: [
+    { name: "Okonomiyaki Mizuno", url: "https://www.godotonbori.com/shop/okonomiyaki-mizuno", costUsd: 20 },
+    { name: "Kushikatsu Daruma Dotonbori", url: "https://www.kushikatu-daruma.com/location/doutonbori", costUsd: 25 },
+    { name: "Paprika Shokudo Vegan", url: "https://www.vegemap.org/en/list/osaka/all-vegan-certified/papurika_shokud_en/", costUsd: 22, vegan: true },
+  ],
+};
+
+function addRequestedMeals(trip: TripData, request: string, profile: FallbackProfile): string | null {
+  const asksForMeals = /\b(?:add|include|schedule|suggest|find|recommend|put|plan)\b[^.!?]*\b(?:restaurants?|dining|meals?|breakfast|lunch|dinner|places to eat)\b/i.test(request);
+  const hasMealName = /\b(?:breakfast|lunch|dinner)\s+at\s+(?!\d|(?:a|the|each|every)\b)\p{L}/iu.test(request);
+  if (!asksForMeals || hasMealName) return null;
+
+  const explicitMeals = (Object.keys(MEALS) as Meal[]).filter(meal => new RegExp(`\\b${meal}\\b`, "i").test(request));
+  const meals: Meal[] = explicitMeals.length ? explicitMeals : ["lunch", "dinner"];
+  const eachDay = /\b(?:each day|every day|all (?:trip )?days|daily|throughout (?:the |my )?trip)\b/i.test(request);
+  const requestedDays = [...request.matchAll(/\bdays?\s+(\d+)\b/gi)].map(match => Number(match[1]));
+  const days = eachDay ? trip.itinerary : trip.itinerary.filter(day => requestedDays.includes(day.day));
+  if (!eachDay && requestedDays.length === 0 && trip.itinerary[0]) days.push(trip.itinerary[0]);
+  if (!days.length) return "That day is outside your current itinerary.";
+
+  const allActivities = trip.itinerary.flatMap(day => day.activities);
+  const existingNotes = allActivities.map(activity => activity.description).join(" ");
+  const restrictions = [request, profile.mealPreference, existingNotes].join(" ");
+  const plantBased = /\b(?:vegan|vegetarian|plant[- ]based)\b/i.test(restrictions);
+  const needsMenuCheck = /\b(?:allerg(?:y|ies|ic|en|ens)|gluten[- ]free|halal|kosher|cross[- ]contact)\b/i.test(restrictions);
+  const needsAccessCheck = profile.accessibilityNeeds?.trim() || /\b(?:wheelchair|step[- ]free|avoid stairs)\b/i.test(request);
+  const partySize = Number(existingNotes.match(/\b(\d{1,2})-traveler fare\b/)?.[1]) || 1;
+  const currency = extractCurrency(trip.currencyCode || trip.currencySymbol || "USD");
+  const coveredDays: number[] = [];
+  const missedDays: number[] = [];
+  let added = 0;
+
+  for (const day of days) {
+    const localStops = day.activities.filter(activity => activity.type !== "flight" && activity.type !== "hotel");
+    const locations = localStops.map(activity => activity.locationQuery).join(" ");
+    const identifyCity = (value: string) => Object.keys(RESTAURANTS).find(name => new RegExp(`\\b${name}\\b`, "i").test(value));
+    const city = localStops.map(activity => identifyCity(activity.locationQuery)).filter(Boolean).at(-1) ||
+      identifyCity(day.label) || identifyCity(trip.destination);
+    const catalog = (city ? RESTAURANTS[city] : []).filter(place => !plantBased || place.vegan);
+    const nearby = catalog.filter(place => place.area?.test(`${day.label} ${locations}`));
+    const choices = [...nearby, ...catalog.filter(place => !nearby.includes(place))];
+    let dayCovered = true;
+
+    for (const meal of meals) {
+      const slot = MEALS[meal];
+      const mealLabel = meal[0].toUpperCase() + meal.slice(1);
+      if (day.activities.some(activity => activity.type === "restaurant" && activity.description.startsWith(`${mealLabel} suggestion.`))) continue;
+      // The guest catalog covers lunch and dinner. Morning opening hours vary by venue.
+      const restaurant = meal === "breakfast" ? undefined : choices.find(place =>
+        !day.activities.some(activity => activity.name === place.name)) || choices[0];
+      if (!restaurant) {
+        dayCovered = false;
+        continue;
+      }
+
+      const genericMeal = day.activities.findIndex(activity => {
+        const hour = Number(activity.time.split(":")[0]);
+        return activity.type === "restaurant" && hour >= slot.start && hour < slot.end &&
+          /\b(?:street lunch|food crawl|izakaya tasting|kaiseki dinner|canal & okonomiyaki)\b/i.test(activity.name);
+      });
+      const replaced = genericMeal < 0 ? undefined : day.activities[genericMeal];
+      const estimate = Math.round(restaurant.costUsd * partySize * currency.multiplier);
+      const activity: Activity = {
+        time: replaced?.time || slot.times.find(time => !day.activities.some(stop => stop.time === time)) || slot.times[0],
+        name: restaurant.name,
+        description: [
+          `${mealLabel} suggestion. Cost is a planning estimate for ${partySize === 1 ? "one person" : `${partySize} travelers`}. Check opening hours and menu before visiting.`,
+          needsMenuCheck && "Confirm ingredients and cross-contact directly with the restaurant.",
+          needsAccessCheck && "Confirm your accessibility requirements with the venue.",
+        ].filter(Boolean).join(" "),
+        type: "restaurant",
+        locationQuery: `${restaurant.name}, ${city}, Japan`,
+        bookingUrl: restaurant.url,
+        estimatedCost: estimate,
+      };
+      if (replaced) day.activities[genericMeal] = activity;
+      else day.activities.push(activity);
+      // Remove the generic card created by older versions of the editor for the same request.
+      day.activities = day.activities.filter(stop => !(
+        stop.type === "restaurant" && /^restaurants? for .+\b(?:lunch|dinner|breakfast)\b/i.test(stop.name) &&
+        stop.description.startsWith("Added per your request: curated visit to")
+      ));
+      day.activities.sort((a, b) => a.time.localeCompare(b.time));
+      added++;
+    }
+    if (dayCovered) coveredDays.push(day.day);
+    else missedDays.push(day.day);
+  }
+
+  const mealNames = meals.join(" and ");
+  const summary = coveredDays.length === days.length
+    ? `${added ? "Scheduled" : "Already scheduled"} ${mealNames} at named restaurants on ${eachDay ? "every day" : `Day ${coveredDays.join(", ")}`}.`
+    : `${added ? "Added the named restaurants available in the guest catalog. " : ""}I don’t have guest suggestions for every requested meal on ${missedDays.map(day => `Day ${day}`).join(", ")}.`;
+  return summary;
+}
+
 function generateFallbackRefinement(trip: TripData, request: string, profile: FallbackProfile): string {
   const lower = request.toLowerCase();
   const updated: TripData = JSON.parse(JSON.stringify(trip));
@@ -1363,9 +1486,11 @@ function generateFallbackRefinement(trip: TripData, request: string, profile: Fa
     changes.push(`added Day ${nextDayNum} for extra exploration`);
   }
 
-  // If the user explicitly asked to add/include something custom, inject it into Day 2 (or Day 1)
+  const mealSummary = addRequestedMeals(updated, request, profile);
+
+  // Explicit place requests use the existing custom-stop path.
   const addMatch = request.match(/(?:add|include|visit|swap in|put)\s+([^,.!?]+)/i);
-  if (addMatch && !lower.includes("add a day")) {
+  if (!mealSummary && addMatch && !lower.includes("add a day")) {
     const customPlace = addMatch[1].trim();
     const targetDay = updated.itinerary[1] || updated.itinerary[0];
     if (targetDay) {
@@ -1390,7 +1515,7 @@ function generateFallbackRefinement(trip: TripData, request: string, profile: Fa
     }
   }
 
-  if (changes.length === 0) {
+  if (!mealSummary && changes.length === 0) {
     const targetDay = updated.itinerary[0];
     if (targetDay) {
       targetDay.activities.push({
@@ -1412,7 +1537,10 @@ function generateFallbackRefinement(trip: TripData, request: string, profile: Fa
     0
   );
 
-  const summary = `I've updated your ${updated.destination} itinerary and ${changes.join(", ")}. Review the updated schedule and budget on the dashboard.`;
+  const summary = [
+    mealSummary,
+    changes.length && `I've updated your ${updated.destination} itinerary and ${changes.join(", ")}. Review the updated schedule and budget on the dashboard.`,
+  ].filter(Boolean).join(" ");
   return `${summary}\n\n\`\`\`json\n${JSON.stringify(updated, null, 2)}\n\`\`\``;
 }
 
