@@ -7,13 +7,12 @@ const BRIEF_FIELDS = {
   preferences: "Trip preferences",
 } as const;
 
-const RESPONSE_FIELDS = ["reply", ...Object.keys(BRIEF_FIELDS)];
+const RESPONSE_FIELDS = Object.keys(BRIEF_FIELDS);
 
-const DISCOVERY_PROMPT = `You are Venture, a travel planning assistant gathering details in a conversation before itinerary generation.
-Use the whole conversation and honor corrections. Ask a focused follow-up about what is still missing, and avoid asking again about details the traveler already provided or explicitly declined to specify.
-Collect the destination, departure city or airport, dates or duration, traveler count, budget and currency, and trip preferences. Accept budgets in ordinary language, including approximate amounts, ranges, and explicitly flexible budgets. Preserve whether the amount is per person or for the group if given. If a currency is genuinely unclear, ask for it without asking for the amount again.
-For a new traveler, invite them to share dietary restrictions and allergies, accessibility and mobility needs, pace, transport and lodging preferences, priorities, and concerns or backup plans. Allow them to skip any preferences. Use answers given anywhere in the conversation.
-Return JSON with a short plain-text reply and the six brief fields. Leave unknown fields empty. For timing use ISO dates when the traveler provided precise dates, and include the duration when known. Write traveler counts as numerals with their group type, such as adults or children. Preserve disclosed preferences and restrictions. Use 'no preferences' or 'flexible' only if the traveler says so. The app adds the Build itinerary action when all six fields have answers. Never generate an itinerary or tell the traveler to type a confirmation.`;
+const DISCOVERY_PROMPT = `You are Venture, a travel planning assistant. Extract the details the traveler has given so far. The app uses your answers to ask about any missing details.
+Use the whole conversation and honor corrections. Preserve previously stated details unless the traveler changes them. Interpret common shorthand and typos from context.
+Collect the destination, departure city or airport, dates or duration, traveler count, budget and currency, and trip preferences. Accept budgets in ordinary language, including approximate amounts, ranges, and explicitly flexible budgets. Preserve whether the amount is per person or for the group if given. Include a currency only if stated or unambiguous.
+Return JSON with the six brief fields. Leave unknown fields empty. For timing distinguish when the trip starts from how long it lasts. Use ISO dates when the traveler provided precise dates, and preserve relative dates when given. Write traveler counts as numerals and include group types only when stated. Preserve dietary and accessibility needs, travel style, interests, and restrictions. Use 'no preferences' or 'flexible' only if the traveler says so. Never generate an itinerary.`;
 
 type DiscoveryHistory = { sender: "me" | "other"; content: string }[];
 
@@ -55,18 +54,17 @@ export async function discoverTrip(message: string, history: DiscoveryHistory, a
 
     const data = await response.json();
     const result = JSON.parse(data.choices?.[0]?.message?.content || "null");
-    if (!result || !RESPONSE_FIELDS.every(field => typeof result[field] === "string") || !result.reply.trim()) return null;
+    if (!result || !RESPONSE_FIELDS.every(field => typeof result[field] === "string")) return null;
 
-    const answers = Object.entries(BRIEF_FIELDS).map(([field, label]) => ({
-      label,
-      value: result[field].replace(/\s+/g, " ").trim().slice(0, 350),
-    }));
-    const tripBrief = answers.filter(({ value }) => value).map(({ label, value }) => `${label}: ${value}`).join("\n");
-    const readyToBuild = answers.every(({ value }) => value);
-    const reply = readyToBuild
-      ? `Your trip brief is ready. Select Build itinerary to turn it into a day-by-day plan.`
-      : result.reply.trim();
-    return { reply, readyToBuild, tripBrief };
+    const priorLines = priorBrief.split("\n");
+    return Object.entries(BRIEF_FIELDS).flatMap(([field, label]) => {
+      const value = result[field].replace(/\s+/g, " ").trim().slice(0, 350);
+      if (value && !/^(?:unknown|unspecified|not (?:specified|provided|discussed)(?: yet)?|n\/a)[.!]?$/i.test(value)) {
+        return [`${label}: ${value}`];
+      }
+      const prior = priorLines.find(line => line.startsWith(`${label}: `));
+      return prior ? [prior] : [];
+    }).join("\n");
   } catch {
     return null;
   }

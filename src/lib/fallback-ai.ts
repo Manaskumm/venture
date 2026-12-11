@@ -928,6 +928,9 @@ const MONEY_IN_TEXT = new RegExp(
   "i",
 );
 const FLEXIBLE_BUDGET = /\b(?:budget (?:is )?flexible|(?:no|don['’]t have a) (?:set |fixed )?budget|no (?:spending )?limit|whatever it costs)\b/i;
+const TRAVELER_COUNT = /\b(\d+)[ \t]*(?:adults?|travell?ers?|people|ppl|persons?|guests?)\b/i;
+const SHORT_TRAVELER_ANSWER = /^(?:just )?(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)(?:[ \t]+(?:adults?|kids?|children|travell?ers?|people|ppl|persons?|guests?))?[.!]?$/i;
+const RELATIVE_DEPARTURE = /\b(\d+)[ \t]*(days?|weeks?)[ \t]+from[ \t]+(?:now|today)\b/i;
 
 function combineConversationText(message: string, history: FallbackHistoryMessage[]): string {
   const counts: Record<string, number> = {
@@ -946,7 +949,7 @@ function combineConversationText(message: string, history: FallbackHistoryMessag
     if (question === DISCOVERY_QUESTIONS.destination && isPlaceAnswer(content)) {
       return [`Destination: ${content}`];
     }
-    if (question === DISCOVERY_QUESTIONS.travelers && /^(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[.!]?$/.test(content.toLowerCase())) {
+    if (question === DISCOVERY_QUESTIONS.travelers && /^(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[.!]?$/i.test(content)) {
       return [`Travelers: ${content.replace(/[.!]$/, "")} travelers`];
     }
     if (question === DISCOVERY_QUESTIONS.budget && (
@@ -954,11 +957,13 @@ function combineConversationText(message: string, history: FallbackHistoryMessag
     )) {
       return [`Budget: ${content}`];
     }
-    if (question === DISCOVERY_QUESTIONS.preferences && content) return [`Trip preferences: ${content}`];
+    if (question === DISCOVERY_QUESTIONS.preferences && content && !SHORT_TRAVELER_ANSWER.test(content)) {
+      return [`Trip preferences: ${content}`];
+    }
     return [content];
   });
   return answers.join("\n").replace(
-    /\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?=[ \t-]+(?:adults?|travelers?|people|persons?|guests?|kids?|children|days?|nights?|weeks?)\b)/gi,
+    /\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?=[ \t-]+(?:adults?|travell?ers?|people|ppl|persons?|guests?|kids?|children|days?|nights?|weeks?)\b)/gi,
     (word) => String(counts[word.toLowerCase()]),
   );
 }
@@ -982,13 +987,14 @@ function extractCurrency(text: string, defaultSym = "$", defaultCode = "USD"): {
 }
 
 function extractDuration(text: string): number {
-  const dayMatch = text.match(/(\d+)\s*[-\s]?(?:day|days|night|nights)\b/i);
+  const stayText = text.replace(new RegExp(RELATIVE_DEPARTURE.source, "gi"), "");
+  const dayMatch = stayText.match(/(\d+)\s*[-\s]?(?:day|days|night|nights)\b/i);
   if (dayMatch) {
     const val = parseInt(dayMatch[1], 10);
     if (val >= 1 && val <= 14) return val;
     if (val > 14) return 10;
   }
-  const weekMatch = text.match(/(\d+)\s*[-\s]?(?:week|weeks)\b/i);
+  const weekMatch = stayText.match(/(\d+)\s*[-\s]?(?:week|weeks)\b/i);
   if (weekMatch) {
     return Math.min(parseInt(weekMatch[1], 10) * 7, 10);
   }
@@ -1002,7 +1008,7 @@ function extractDuration(text: string): number {
 }
 
 function extractTravelers(text: string): number {
-  const match = text.match(/\b(\d+)[ \t]*(?:adults?|travelers?|people|persons?|guests?)\b/i);
+  const match = text.match(TRAVELER_COUNT);
   const labeled = text.match(/^Travelers:[ \t]*(\d+)\b/im);
   const kidMatch = text.match(/\b(\d+)[ \t]*(?:kids?|child|children)\b/i);
   const adults = match ? Number(match[1]) : labeled ? Number(labeled[1]) : /\b(?:solo|just me|by myself)\b/i.test(text) ? 1 : 2;
@@ -1012,7 +1018,7 @@ function extractTravelers(text: string): number {
 
 function extractOriginSource(text: string): string {
   const explicit = [...text.matchAll(/^Origin:[ \t]*(.+)$/gim)].at(-1);
-  const phrased = [...text.matchAll(/\b(?:from|departing(?: from)?)\s+([\p{L}][\p{L} .'-]{1,38}?)(?=\s+(?:to|for|in|on|with|starting|budget)\b|[,;!?\n]|\.(?:\s|$)|$)/giu)].at(-1);
+  const phrased = [...text.matchAll(/\b(?:from|frm|departing(?![ \t]+(?:from|frm)\b))[ \t]+(?!(?:now|today|tomorrow)\b)([\p{L}][\p{L} .'-]{1,38}?)(?=[ \t]+(?:to|for|in|on|with|starting|budget|and)\b|[,;!?\n]|\.(?:\s|$)|$)/giu)].at(-1);
   return (explicit?.[1] || phrased?.[1] || "").trim();
 }
 
@@ -1069,6 +1075,11 @@ function inferStartDateIso(text: string): string {
   if (iso) {
     const date = toValidDate(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
     if (date) return formatIsoDate(date);
+  }
+  const relative = text.match(RELATIVE_DEPARTURE);
+  if (relative) {
+    const days = Number(relative[1]) * (/^week/i.test(relative[2]) ? 7 : 1);
+    if (days <= 3650) return addDaysIso(formatIsoDate(now), days);
   }
   const monthNames = Object.keys(months).join("|");
   const monthFirst = text.match(new RegExp(
@@ -1131,8 +1142,8 @@ export function generateFallbackDiscoveryReply(
   const origin = extractOriginSource(fullText);
   const hasTiming = /^(?:Dates or duration):[ \t]*\S/im.test(fullText) ||
     /\b\d+\s*-?\s*(?:days?|nights?|weeks?)\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d/i.test(fullText);
-  const hasTravelers = /^Travelers:[ \t]*\S/im.test(fullText) ||
-    /\b(?:\d+[ \t]*(?:adults?|kids?|children|travelers?|people|persons?|guests?)|solo|just me|by myself)\b/i.test(fullText);
+  const hasTravelers = /^Travelers:[ \t]*\S/im.test(fullText) || TRAVELER_COUNT.test(fullText) ||
+    /\b(?:\d+[ \t]*(?:kids?|children)|solo|just me|by myself)\b/i.test(fullText);
   const hasBudget = /^Budget:[ \t]*\S/im.test(fullText) ||
     MONEY_IN_TEXT.test(fullText) || FLEXIBLE_BUDGET.test(fullText) || /\bbudget(?: is)?[ \t]+\d/i.test(fullText);
 
@@ -1147,7 +1158,7 @@ export function generateFallbackDiscoveryReply(
 
   if (nextQuestion) return { reply: nextQuestion, readyToBuild: false };
   return {
-    reply: `Your trip brief for ${destination} is ready. Select Build itinerary to turn it into a day-by-day plan.`,
+    reply: `Your trip brief for ${destination} is ready. Select Build with estimates to see your day-by-day itinerary.`,
     readyToBuild: true,
   };
 }

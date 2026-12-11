@@ -112,12 +112,11 @@ export async function POST(req: Request) {
 
     if (shouldDiscover) {
       const groqKey = process.env.VENTURE_DEMO_MODE === "1" ? "" : process.env.GROQ_API_KEY?.trim();
-      if (groqKey) {
-        const discovery = await discoverTrip(message, history, groqKey, brief);
-        if (discovery) return NextResponse.json({ ...discovery, source: "groq" });
-      }
-      const discovery = generateFallbackDiscoveryReply(message, planningHistory);
-      return NextResponse.json({ ...discovery, source: "demo" });
+      const collectedBrief = groqKey ? await discoverTrip(message, history, groqKey, brief) : null;
+      const discovery = generateFallbackDiscoveryReply(message, collectedBrief
+        ? [{ sender: "me", content: collectedBrief }, ...history]
+        : planningHistory);
+      return NextResponse.json({ ...discovery, tripBrief: collectedBrief || brief, source: collectedBrief ? "groq" : "demo" });
     }
 
     const liveEnabled = mode !== "estimate" && await canUseLiveProviders();

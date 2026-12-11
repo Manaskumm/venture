@@ -48,7 +48,7 @@ test("keeps asking for missing details and carries the Newark conversation into 
   assert.match(preferences.reply, /must-see.*avoid.*backup plan/);
   const ready = replyTo("Vegan meals, peanut allergy, wheelchair access, relaxed pace, trains, a private room, and rainy-day backups");
   assert.equal(ready.readyToBuild, true);
-  assert.match(ready.reply, /Select Build itinerary/);
+  assert.match(ready.reply, /Select Build with estimates/);
   assert.doesNotMatch(ready.reply, /\*\*|plan it/);
 
   const reply = generateFallbackItinerary("Please build the itinerary now.", history, {});
@@ -63,6 +63,35 @@ test("keeps asking for missing details and carries the Newark conversation into 
   assert.ok(trip.itinerary.flatMap(day => day.activities).some(activity => /Rain backup/.test(activity.description)));
   assert.ok(trip.itinerary[0].activities.some(activity => activity.type === "hotel" && /private room.*step-free access/.test(activity.description)));
   assert.ok(trip.itinerary[0].activities.some(activity => activity.type === "restaurant" && /cross-contact/.test(activity.description)));
+});
+
+test("handles the Las Vegas conversation and preserves the relative start and stay separately", () => {
+  const history = [
+    { sender: "me", content: "plan a trip to las vegas nevada" },
+    { sender: "other", content: "What are your travel dates, number of travelers, and budget?" },
+    { sender: "me", content: "i want to depart 2 weeks from now and stay there for 1 week" },
+    { sender: "other", content: "Where are you departing from? A city or airport is enough." },
+    { sender: "me", content: "depart frm jfk airport in nyc and no budget" },
+    { sender: "other", content: "How many people are traveling and what's the group type?" },
+  ];
+  const preferences = generateFallbackDiscoveryReply("2 ppl", history);
+  assert.match(preferences.reply, /allergies/);
+  assert.match(preferences.reply, /wheelchair access/);
+  history.push({ sender: "me", content: "2 ppl" }, { sender: "other", content: preferences.reply });
+
+  assert.equal(generateFallbackDiscoveryReply("2 ppl", history).readyToBuild, false);
+  const ready = generateFallbackDiscoveryReply("No preferences", history);
+  assert.equal(ready.readyToBuild, true);
+  assert.match(ready.reply, /Select Build with estimates/);
+
+  const reply = generateFallbackItinerary("Build with estimates", history, {});
+  const trip = JSON.parse(reply.match(/```json\s*([\s\S]*?)```/)[1]);
+  const expected = new Date();
+  expected.setDate(expected.getDate() + 14);
+  assert.equal(trip.startDate, [expected.getFullYear(), expected.getMonth() + 1, expected.getDate()].map(part => String(part).padStart(2, "0")).join("-"));
+  assert.equal(trip.duration, 7);
+  assert.equal(trip.originCode, "JFK");
+  assert.match(trip.itinerary[0].activities[0].description, /2-traveler/);
 });
 
 test("does not mistake the assistant's questions or the word budget for user answers", () => {

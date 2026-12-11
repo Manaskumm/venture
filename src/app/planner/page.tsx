@@ -441,11 +441,11 @@ export default function PlannerPage() {
   const googleFlightsSearchUrl = (query: string) =>
     `https://www.google.com/travel/flights/search?q=${encodeURIComponent(query)}`;
 
-  const shouldBuildItinerary = (message: string, forcePlan = false) => {
-    if (forcePlan) return true;
+  const shouldBuildItinerary = (message: string) => {
     const text = message.toLowerCase().trim().replace(/[.!?]+$/, "");
     const hasExplicitGo =
       /^(?:please )?plan it(?: please)?$/.test(text) ||
+      text === "build with estimates" ||
       text.includes("generate itinerary") ||
       text.includes("build my trip") ||
       text.includes("ready to plan") ||
@@ -475,9 +475,9 @@ export default function PlannerPage() {
       (hasExplicitGo || (isConfirmation && chatHistory.at(-1)?.readyToBuild === true));
   };
 
-  const generatePlan = async (message: string, forcePlan = false) => {
-    const shouldPlan = shouldBuildItinerary(message, forcePlan);
-    const mode = !shouldPlan ? "discover" : chatHistory.at(-1)?.readyToBuild ? "plan" : "estimate";
+  const generatePlan = async (message: string, buildMode?: "estimate" | "plan") => {
+    const mode = buildMode ?? (shouldBuildItinerary(message) ? "estimate" : "discover");
+    const shouldPlan = mode !== "discover";
     const isFirstMessage = chatHistory.length === 0;
     const historyBackup = [...chatHistory];
     const tripBrief = chatHistory.findLast(turn => turn.tripBrief)?.tripBrief;
@@ -922,19 +922,29 @@ export default function PlannerPage() {
                   <div>
                     <p className="text-xs font-medium text-[#E5C9A0]">Trip brief</p>
                     <h2 className="text-2xl font-serif tracking-tight text-white">
-                      A few quick questions
+                      {chatHistory.at(-1)?.readyToBuild ? "Ready to build" : "A few quick questions"}
                     </h2>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       disabled={isGenerating}
-                      onClick={() => generatePlan("Please build the itinerary now.", true)}
+                      onClick={() => generatePlan("Please build the itinerary now.", "estimate")}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      {chatHistory.at(-1)?.readyToBuild ? "Build itinerary" : "Build with estimates"}
+                      Build with estimates
                     </button>
+                    {isSignedIn && chatHistory.at(-1)?.readyToBuild && (
+                      <button
+                        type="button"
+                        disabled={isGenerating}
+                        onClick={() => generatePlan("Please build the itinerary now.", "plan")}
+                        className="rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
+                      >
+                        Build with live options
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={returnToLanding}
