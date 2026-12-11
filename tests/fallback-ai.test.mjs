@@ -94,3 +94,9 @@ test("rejects an impossible ISO date instead of rolling it into another month", 
   const trip = getPlanningBrief("Plan a 3-day trip from JFK to Tokyo for 2 adults on 2027-02-30. Budget USD 3,000.", []);
   assert.notEqual(trip.startDate, "2027-03-02");
 });
+
+test("finds the place in natural requests with an action before the destination", () => {
+  for (const request of ["I want to explore Lisbon, Portugal for two days.", "I want to go to Lisbon.", "I'd like to travel to Lisbon for two days."]) {
+    assert.equal(getPlanningBrief(request, []).destination, "Lisbon");
+  }
+});

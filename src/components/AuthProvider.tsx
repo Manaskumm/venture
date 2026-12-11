@@ -13,7 +13,7 @@ interface AppAuthState {
 const AppAuthContext = createContext<AppAuthState>({
   isClerkEnabled: false,
   isSignedIn: true,
-  userLabel: "Demo Traveler",
+  userLabel: "Traveler",
 });
 
 function ClerkAuthBridge({ children }: { children: React.ReactNode }) {
@@ -47,7 +47,7 @@ export function AuthProvider({
         value={{
           isClerkEnabled: false,
           isSignedIn: true,
-          userLabel: "Demo Mode",
+          userLabel: "Local Session",
         }}
       >
         {children}
@@ -92,7 +92,7 @@ export function AuthAvatar({
     <button
       type="button"
       onClick={onDemoClick}
-      title="Demo Mode active"
+      title="Traveler preferences"
       className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#151922] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/20 hover:bg-[#1b202b]"
     >
       <Compass className="h-3.5 w-3.5 text-[#E5C9A0]" />

@@ -5,7 +5,7 @@ import { searchGoogleFlights, searchGoogleHotels } from "@/lib/serpapi-travel";
 export async function POST(req: Request) {
   if (!(await canUseLiveProviders())) {
     return NextResponse.json(
-      { error: "Live search is unavailable in demo mode. Sign in to use live flights and stays when the provider is configured." },
+      { error: "Sign in to use live Google Flights and Hotels search." },
       { status: 403 },
     );
   }

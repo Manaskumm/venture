@@ -90,7 +90,7 @@ const defaultTripData: TripData = {
   duration: 0,
   totalEstimatedCost: 0,
   itinerary: [],
-  mapQuery: "India",
+  mapQuery: "World",
 };
 
 const TripContext = createContext<TripContextType | undefined>(undefined);

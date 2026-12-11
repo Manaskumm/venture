@@ -346,7 +346,7 @@ export default function PlannerPage() {
       duration: 0,
       totalEstimatedCost: 0,
       itinerary: [],
-      mapQuery: "India",
+      mapQuery: "World",
     });
     setMapFocusQuery(null);
     setChatHistory([]);
@@ -473,7 +473,7 @@ export default function PlannerPage() {
   };
 
   const generatePlan = async (message: string, buildMode?: "estimate" | "plan") => {
-    const mode = buildMode ?? (shouldBuildItinerary(message) ? "estimate" : "discover");
+    const mode = buildMode ?? (shouldBuildItinerary(message) ? "plan" : "discover");
     const shouldPlan = mode !== "discover";
     const isFirstMessage = chatHistory.length === 0;
     const historyBackup = [...chatHistory];
@@ -916,22 +916,12 @@ export default function PlannerPage() {
                     <button
                       type="button"
                       disabled={isGenerating}
-                      onClick={() => generatePlan("Please build the itinerary now.", "estimate")}
+                      onClick={() => generatePlan("Please build the itinerary now.", "plan")}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      Build with estimates
+                      Build trip
                     </button>
-                    {isSignedIn && chatHistory.at(-1)?.readyToBuild && (
-                      <button
-                        type="button"
-                        disabled={isGenerating}
-                        onClick={() => generatePlan("Please build the itinerary now.", "plan")}
-                        className="rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
-                      >
-                        Build with live options
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={returnToLanding}

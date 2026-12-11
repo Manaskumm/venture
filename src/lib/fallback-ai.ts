@@ -98,7 +98,7 @@ function extractGenericDestination(text: string): string {
   const labeled = text.match(/^Destination:[ \t]*(.+)$/im);
   if (labeled?.[1]?.trim()) return labeled[1].trim();
 
-  const toMatch = text.match(/\b(?:to|in|visit|explore|around)\s+([\p{L}][\p{L}\s&'-]{1,45}?)(?=\s+(?:from|for|in|with|budget|during|on|starting)\b|[,;.!?\n]|$)/iu);
+  const toMatch = text.match(/\b(?:to[ \t]+(?:(?:visit|explore|see|go to|travel to)[ \t]+)?|(?:in|visit|explore|around)[ \t]+)([\p{L}][\p{L} \t&'-]{1,60}?)(?=[ \t]+(?:from|for|in|with|budget|during|on|starting)\b|[,;.!?\n]|$)/iu);
   if (toMatch?.[1]?.trim()) return toMatch[1].trim();
 
   return "";
