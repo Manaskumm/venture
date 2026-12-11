@@ -46,6 +46,7 @@ type VentureMessage = {
   role: "user" | "venture";
   content: string;
   readyToBuild?: boolean;
+  tripBrief?: string;
 };
 
 const QUICK_REFINEMENTS = [
@@ -479,6 +480,7 @@ export default function PlannerPage() {
     const mode = !shouldPlan ? "discover" : chatHistory.at(-1)?.readyToBuild ? "plan" : "estimate";
     const isFirstMessage = chatHistory.length === 0;
     const historyBackup = [...chatHistory];
+    const tripBrief = chatHistory.findLast(turn => turn.tripBrief)?.tripBrief;
     const requestHistory = chatHistory.map((m) => ({
       content: m.content,
       sender: m.role === "user" ? ("me" as const) : ("other" as const),
@@ -506,12 +508,14 @@ export default function PlannerPage() {
           history: requestHistory,
           profile,
           mode,
+          tripBrief,
         }),
       });
 
       const data: {
         reply?: string;
         readyToBuild?: boolean;
+        tripBrief?: string;
         error?: string;
         flightOptions?: FlightOption[];
         hotelOptions?: HotelOption[];
@@ -527,14 +531,15 @@ export default function PlannerPage() {
       const parsedTrip = extractTripData(reply);
 
       if (!parsedTrip) {
+        const turn = { role: "venture" as const, content: reply, readyToBuild: data.readyToBuild, tripBrief: data.tripBrief };
         setChatHistory((prev) => {
           if (isFirstMessage) {
             return [
               { role: "user", content: message },
-              { role: "venture", content: reply, readyToBuild: data.readyToBuild },
+              turn,
             ];
           }
-          return [...prev, { role: "venture", content: reply, readyToBuild: data.readyToBuild }];
+          return [...prev, turn];
         });
         return;
       }

@@ -7,6 +7,7 @@ import {
 } from "@google/generative-ai";
 import { NextResponse } from "next/server";
 import { canUseLiveProviders } from "@/lib/live-provider-access";
+import { discoverTrip } from "@/lib/trip-discovery";
 import {
   generateFallbackDiscoveryReply,
   generateFallbackItinerary,
@@ -75,11 +76,13 @@ export async function POST(req: Request) {
       history = [],
       profile = {},
       mode = "auto",
+      tripBrief,
     }: {
       message?: string;
       history?: ChatHistoryMessage[];
       profile?: TravelerProfileInput;
       mode?: ChatMode;
+      tripBrief?: string;
     } = await req.json();
 
     if (typeof message !== "string" || !message.trim()) {
@@ -102,9 +105,18 @@ export async function POST(req: Request) {
           lowerMessage.includes("generate")));
 
     const shouldDiscover = mode === "discover" || (mode === "auto" && !isPlanningRequest);
+    const brief = typeof tripBrief === "string" ? tripBrief.trim().slice(0, 2400) : "";
+    const planningHistory: ChatHistoryMessage[] = brief && !isRefinementMessage
+      ? [{ sender: "me", content: brief }, ...history]
+      : history;
 
     if (shouldDiscover) {
-      const discovery = generateFallbackDiscoveryReply(message, history);
+      const groqKey = process.env.VENTURE_DEMO_MODE === "1" ? "" : process.env.GROQ_API_KEY?.trim();
+      if (groqKey) {
+        const discovery = await discoverTrip(message, history, groqKey, brief);
+        if (discovery) return NextResponse.json({ ...discovery, source: "groq" });
+      }
+      const discovery = generateFallbackDiscoveryReply(message, planningHistory);
       return NextResponse.json({ ...discovery, source: "demo" });
     }
 
@@ -114,7 +126,7 @@ export async function POST(req: Request) {
     // PHASE 2: PLANNING & REFINEMENT (Gemini Flash-Lite + Live SerpApi Google Flights & Google Hotels)
     const planCacheKey = JSON.stringify({
       message,
-      history,
+      history: planningHistory,
       profile,
     });
     const cachedPlan = liveEnabled ? planCache.get(planCacheKey) : undefined;
@@ -262,7 +274,7 @@ Build a concise, realistic day-by-day travel plan.
         });
 
         const contents: Content[] = [
-          ...history.map((msg) => ({
+          ...planningHistory.map((msg) => ({
             role: msg.sender === "me" ? ("user" as const) : ("model" as const),
             parts: [{ text: msg.content }],
           })),
@@ -390,7 +402,7 @@ Build a concise, realistic day-by-day travel plan.
       }
     }
 
-    const fallbackPlan = generateFallbackItinerary(message, history, profile);
+    const fallbackPlan = generateFallbackItinerary(message, planningHistory, profile);
     return NextResponse.json({
       reply: fallbackPlan,
       source: "demo",

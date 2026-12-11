@@ -921,6 +921,14 @@ const DISCOVERY_QUESTIONS = {
   ].join("\n"),
 };
 
+const MONEY_AMOUNT = String.raw`\d[\d,.]*(?:[ \t]*(?:k|thousand)\b)?`;
+const MONEY_CURRENCY = String.raw`(?:usd|eur|gbp|inr|aed|cad|aud|jpy|(?:(?:us|canadian|australian) +)?dollars?|euros?|pounds?|yen|dirhams?|rupees?)`;
+const MONEY_IN_TEXT = new RegExp(
+  String.raw`[$€£₹¥][ \t]*${MONEY_AMOUNT}|${MONEY_AMOUNT}[ \t]*(?:[$€£₹¥]|${MONEY_CURRENCY}\b)|\b${MONEY_CURRENCY}[ \t]*${MONEY_AMOUNT}`,
+  "i",
+);
+const FLEXIBLE_BUDGET = /\b(?:budget (?:is )?flexible|(?:no|don['’]t have a) (?:set |fixed )?budget|no (?:spending )?limit|whatever it costs)\b/i;
+
 function combineConversationText(message: string, history: FallbackHistoryMessage[]): string {
   const counts: Record<string, number> = {
     one: 1, two: 2, three: 3, four: 4, five: 5,
@@ -941,7 +949,9 @@ function combineConversationText(message: string, history: FallbackHistoryMessag
     if (question === DISCOVERY_QUESTIONS.travelers && /^(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[.!]?$/.test(content.toLowerCase())) {
       return [`Travelers: ${content.replace(/[.!]$/, "")} travelers`];
     }
-    if (question === DISCOVERY_QUESTIONS.budget && /^(?:\d[\d,.]*|flexible|no (?:budget|limit)|undecided)[.!]?$/i.test(content)) {
+    if (question === DISCOVERY_QUESTIONS.budget && (
+      new RegExp(`^${MONEY_AMOUNT}[.!]?$`).test(content) || /^(?:flexible|undecided)[.!]?$/i.test(content) || FLEXIBLE_BUDGET.test(content)
+    )) {
       return [`Budget: ${content}`];
     }
     if (question === DISCOVERY_QUESTIONS.preferences && content) return [`Trip preferences: ${content}`];
@@ -964,8 +974,8 @@ function extractCurrency(text: string, defaultSym = "$", defaultCode = "USD"): {
   if (/(\beur\b|euro|€)/i.test(text)) return { symbol: "€", code: "EUR", multiplier: 0.92 };
   if (/(\bgbp\b|pound|£)/i.test(text)) return { symbol: "£", code: "GBP", multiplier: 0.79 };
   if (/(\bjpy\b|yen|¥)/i.test(text)) return { symbol: "¥", code: "JPY", multiplier: 150 };
-  if (/(\bcad\b)/i.test(text)) return { symbol: "CA$", code: "CAD", multiplier: 1.38 };
-  if (/(\baud\b)/i.test(text)) return { symbol: "A$", code: "AUD", multiplier: 1.52 };
+  if (/\bcad\b|canadian dollars?|\bca\$/i.test(text)) return { symbol: "CA$", code: "CAD", multiplier: 1.38 };
+  if (/\baud\b|australian dollars?|\ba\$/i.test(text)) return { symbol: "A$", code: "AUD", multiplier: 1.52 };
   if (/(\$|usd|dollar)/i.test(text)) return { symbol: "$", code: "USD", multiplier: 1 };
   const mult = defaultCode === "AED" ? 3.67 : defaultCode === "GBP" ? 0.79 : defaultCode === "EUR" ? 0.92 : 1;
   return { symbol: defaultSym, code: defaultCode, multiplier: mult };
@@ -1124,7 +1134,7 @@ export function generateFallbackDiscoveryReply(
   const hasTravelers = /^Travelers:[ \t]*\S/im.test(fullText) ||
     /\b(?:\d+[ \t]*(?:adults?|kids?|children|travelers?|people|persons?|guests?)|solo|just me|by myself)\b/i.test(fullText);
   const hasBudget = /^Budget:[ \t]*\S/im.test(fullText) ||
-    /[$€£₹¥][ \t]*\d|\d[\d,.]*[ \t]*[$€£₹¥]|\b(?:usd|eur|gbp|inr|aed|cad|aud|jpy)\s*\d|\d[\d,.]*\s*(?:usd|eur|gbp|inr|aed|cad|aud|jpy|dollars?|euros?|pounds?|yen)\b|\bbudget(?: is)?\s+\d/i.test(fullText);
+    MONEY_IN_TEXT.test(fullText) || FLEXIBLE_BUDGET.test(fullText) || /\bbudget(?: is)?[ \t]+\d/i.test(fullText);
 
   const nextQuestion = [
     !destination && DISCOVERY_QUESTIONS.destination,
@@ -1562,7 +1572,8 @@ export function generateFallbackItinerary(
   const duration = extractDuration(fullText);
   const travelers = extractTravelers(fullText);
   const origin = extractOrigin(fullText);
-  const currency = extractCurrency(fullText, template.defaultCurrencySymbol, template.defaultCurrencyCode);
+  const statedBudget = fullText.match(/^Budget:([^\r\n]+)/im)?.[1]?.trim();
+  const currency = extractCurrency(statedBudget || fullText, template.defaultCurrencySymbol, template.defaultCurrencyCode);
   const startDate = inferStartDateIso(fullText);
   const mealPreference = fullText.match(/\b(?:vegan|vegetarian|gluten[- ]free|halal|kosher)\b/i)?.[0];
   const mobilityRequested = /\b(?:wheelchair|step[- ]free|limited walking|mobility aid|avoid stairs|no stairs|accessible (?:hotel|transport|room))\b/i.test(fullText);

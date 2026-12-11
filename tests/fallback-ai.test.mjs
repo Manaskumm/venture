@@ -75,6 +75,17 @@ test("does not mistake the assistant's questions or the word budget for user ans
   assert.match(discovery.reply, /total budget and currency/);
 });
 
+test("built-in discussion accepts different budget amounts, ranges, and flexible budgets", () => {
+  const plan = "Three days in Japan from Newark for 2 adults.";
+  const firstTurn = generateFallbackDiscoveryReply(plan, []);
+  assert.match(firstTurn.reply, /total budget and currency/);
+  const history = [{ sender: "me", content: plan }, { sender: "other", content: firstTurn.reply }];
+
+  for (const budget of ["About 2.5k EUR", "Between 1,800 and 2,250 Canadian dollars each", "My budget is flexible", "I don't have a fixed budget yet", "1750£", "USD875"]) {
+    assert.match(generateFallbackDiscoveryReply(budget, history).reply, /Meals and dietary needs/, budget);
+  }
+});
+
 test("rejects an impossible ISO date instead of rolling it into another month", () => {
   const trip = generate("Plan a 3-day trip from JFK to Tokyo for 2 adults on 2027-02-30. Budget USD 3,000.");
   assert.notEqual(trip.startDate, "2027-03-02");
