@@ -240,8 +240,8 @@ export async function POST(req: Request) {
       return errorResponse(`Venture couldn't look up places in ${destination}. Check the destination or try again shortly.`, 503);
     }
 
-    const hasDepartureAirport = validAirport(rawFacts.origin.toUpperCase()) || validAirport(facts.origin.toUpperCase()) || /\bairport\b/i.test(facts.origin);
-    const needsFlight = !previous && hasDepartureAirport && places.some(place => place.category === "flight");
+    const hasOrigin = Boolean((rawFacts.origin || facts.origin).trim());
+    const needsFlight = !previous && hasOrigin && places.some(place => place.category === "flight");
     const prompt = [
       `Today: ${new Date().toISOString().slice(0, 10)}. Destination to research: ${destination}.`,
       previous ? "Edit the supplied itinerary and keep its dates unless the traveler requests a change." : [
@@ -278,7 +278,98 @@ export async function POST(req: Request) {
           : null,
         searchGoogleHotels({ location: destination, checkInDate: liveCheckInDate, checkOutDate: trip.itinerary.at(-1)?.date || "", currency: trip.currencyCode, adults: facts.travelers }),
       ]) : Promise.resolve([null, null] as const);
-    const [[flights, hotels], displayedTrip] = await Promise.all([livePricing, mealOnly ? trip : addTripWeather(trip)]);
+    const [[flights, hotels], weatheredTrip] = await Promise.all([livePricing, mealOnly ? trip : addTripWeather(trip)]);
+
+    let displayedTrip = weatheredTrip;
+    if (live && displayedTrip.itinerary.length > 0) {
+      let nextItinerary = displayedTrip.itinerary.map(day => ({
+        ...day,
+        activities: [...day.activities],
+      }));
+
+      const bestFlight = flights?.options?.length
+        ? [...flights.options].sort((a, b) => (a.stops - b.stops) || (a.price - b.price) || (a.durationMinutes - b.durationMinutes))[0]
+        : null;
+
+      if (bestFlight) {
+        let flightUpdated = false;
+        const flightActivity = {
+          time: "09:30",
+          name: `${bestFlight.airline} (${bestFlight.flightNumber}) · ${bestFlight.departureAirport} → ${bestFlight.arrivalAirport}`,
+          description: `${bestFlight.stops === 0 ? "Nonstop" : `${bestFlight.stops} stop(s)`} · ${Math.floor(bestFlight.durationMinutes / 60)}h ${bestFlight.durationMinutes % 60}m · Departs ${bestFlight.departureTime}, Arrives ${bestFlight.arrivalTime} (${bestFlight.travelClass}).`,
+          type: "flight" as const,
+          locationQuery: `${bestFlight.arrivalAirport} Airport, ${destination}`,
+          estimatedCost: bestFlight.price,
+          bookingUrl: bestFlight.bookingUrl,
+        };
+        nextItinerary = nextItinerary.map((day, idx) => {
+          const updatedActivities = day.activities.map(act => {
+            if (!flightUpdated && act.type === "flight") {
+              flightUpdated = true;
+              return { ...act, ...flightActivity, time: act.time || flightActivity.time, lat: act.lat, lng: act.lng };
+            }
+            return act;
+          });
+          if (!flightUpdated && idx === 0) {
+            flightUpdated = true;
+            updatedActivities.unshift(flightActivity);
+          }
+          return { ...day, activities: updatedActivities };
+        });
+      }
+
+      const bestHotel = hotels?.options?.find(h => (h.totalRate || h.ratePerNight) > 0) || hotels?.options?.[0] || null;
+      if (bestHotel) {
+        let hotelUpdated = false;
+        const hotelCost = bestHotel.totalRate || bestHotel.ratePerNight || 0;
+        const hotelDesc = `${bestHotel.description || "Selected via Google Hotels"}${bestHotel.amenities.length ? ` · ${bestHotel.amenities.slice(0, 3).join(", ")}` : ""}`;
+        nextItinerary = nextItinerary.map((day, idx) => {
+          const updatedActivities = day.activities.map(act => {
+            if (!hotelUpdated && act.type === "hotel") {
+              hotelUpdated = true;
+              return {
+                ...act,
+                name: bestHotel.name,
+                description: hotelDesc,
+                estimatedCost: hotelCost > 0 ? hotelCost : act.estimatedCost,
+                rating: bestHotel.userRating ?? act.rating,
+                bookingUrl: bestHotel.bookingUrl,
+                locationQuery: `${bestHotel.name}, ${destination}`,
+                lat: bestHotel.lat ?? act.lat,
+                lng: bestHotel.lng ?? act.lng,
+              };
+            }
+            return act;
+          });
+          if (!hotelUpdated && idx === 0) {
+            hotelUpdated = true;
+            updatedActivities.push({
+              time: "15:00",
+              name: bestHotel.name,
+              description: hotelDesc,
+              type: "hotel",
+              locationQuery: `${bestHotel.name}, ${destination}`,
+              lat: bestHotel.lat,
+              lng: bestHotel.lng,
+              estimatedCost: hotelCost,
+              rating: bestHotel.userRating,
+              bookingUrl: bestHotel.bookingUrl,
+            });
+          }
+          return { ...day, activities: updatedActivities };
+        });
+      }
+
+      const totalEstimatedCost = nextItinerary.reduce(
+        (sum, d) => sum + d.activities.reduce((s, a) => s + (Number(a.estimatedCost) || 0), 0),
+        0
+      );
+      displayedTrip = {
+        ...displayedTrip,
+        itinerary: nextItinerary,
+        totalEstimatedCost,
+      };
+    }
 
     const payload = {
       reply: `${result.summary || "Your itinerary is ready."}\n\n\`\`\`json\n${JSON.stringify(displayedTrip)}\n\`\`\``,
