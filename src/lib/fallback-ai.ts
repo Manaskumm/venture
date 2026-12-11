@@ -911,7 +911,14 @@ const DISCOVERY_QUESTIONS = {
   timing: "What dates are you traveling, or how many days should I plan for?",
   travelers: "How many people are traveling?",
   budget: "What's your total budget and currency? A rough range is fine. You can also say ‘flexible’.",
-  preferences: "Anything else about meals or dietary needs, local transport, or concerns you'd like a backup plan for? You can say ‘no preferences’.",
+  preferences: [
+    "What should I tailor this trip around? Share whichever details matter to you:",
+    "• Meals and dietary needs: allergies, foods to avoid, or meal preferences.",
+    "• Accessibility: step-free access, wheelchair access, or limited walking.",
+    "• Travel style: relaxed or packed pace, preferred transport, and lodging needs.",
+    "• Priorities: must-see places, activities to avoid, or concerns that need a backup plan.",
+    "Say ‘no preferences’ to skip.",
+  ].join("\n"),
 };
 
 function combineConversationText(message: string, history: FallbackHistoryMessage[]): string {
@@ -1430,7 +1437,16 @@ export function generateFallbackItinerary(
   const currency = extractCurrency(fullText, template.defaultCurrencySymbol, template.defaultCurrencyCode);
   const startDate = inferStartDateIso(fullText);
   const mealPreference = fullText.match(/\b(?:vegan|vegetarian|gluten[- ]free|halal|kosher)\b/i)?.[0];
-  const tripProfile = mealPreference ? { ...profile, mealPreference } : profile;
+  const mobilityRequested = /\b(?:wheelchair|step[- ]free|limited walking|mobility aid|avoid stairs|no stairs|accessible (?:hotel|transport|room))\b/i.test(fullText);
+  const allergiesMentioned = /\b(?:allerg(?:y|ies|ic|en|ens)|cross[- ]contact|anaphylaxis)\b/i.test(fullText) &&
+    !/\b(?:no (?:known )?allergies|no food allergies)\b/i.test(fullText);
+  const tripProfile = {
+    ...profile,
+    ...(mealPreference && { mealPreference }),
+    ...(mobilityRequested && { accessibilityNeeds: "Confirm step-free access before booking" }),
+  };
+  const relaxedPace = /\b(?:relaxed|slow|easygoing)\b/i.test(fullText);
+  const lodgingPreference = fullText.match(/\b(?:hostel|ryokan|family room|connecting rooms|kitchenette|private room|boutique hotel)\b/i)?.[0];
   const localTransport = fullText.match(/\b(?:public transit|public transport|trains?|subway|metro|buses?|taxis?|rental car)\b/i)?.[0];
   const wantsRainBackup = /\b(?:rain|rainy|bad weather|weather backup)\b/i.test(fullText);
   const tierFactor =
@@ -1470,7 +1486,7 @@ export function generateFallbackItinerary(
           {
             time: "14:30",
             name: template.hotel.name,
-            description: `${template.hotel.description} (${duration - 1 || 1} nights estimated stay).`,
+            description: `${template.hotel.description} (${duration - 1 || 1} nights estimated stay).${lodgingPreference ? ` Lodging preference: ${lodgingPreference}. Confirm availability before booking.` : ""}`,
             type: "hotel",
             locationQuery: `${template.hotel.name}, ${template.destination}`,
             lat: template.hotel.lat,
@@ -1484,7 +1500,10 @@ export function generateFallbackItinerary(
       );
     }
 
-    for (const item of sourceDay.activities) {
+    const optionalStop = relaxedPace && sourceDay.activities.filter(item => item.type === "attraction").length > 1
+      ? sourceDay.activities.findLastIndex(item => item.type === "attraction") : -1;
+    for (const [index, item] of sourceDay.activities.entries()) {
+      if (index === optionalStop) continue;
       activities.push(
         applyDietaryAndAccessibilityNotes(
           {
@@ -1492,6 +1511,7 @@ export function generateFallbackItinerary(
             name: item.name,
             description: [
               item.description,
+              item.type === "restaurant" && allergiesMentioned && "Confirm ingredients and cross-contact precautions directly with the restaurant before eating.",
               item.type === "transport" && localTransport && `Preferred transport: ${localTransport}. Check availability for this leg.`,
               item.type === "attraction" && wantsRainBackup && "Rain backup: swap this stop for an indoor attraction nearby.",
             ].filter(Boolean).join(" "),

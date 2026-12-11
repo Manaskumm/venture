@@ -19,7 +19,7 @@ for (const dates of ["April 10–12, 2027", "April 10-12, 2027", "April 10 to 12
 test("recognizes travelers written as words without asking again", () => {
   const request = "Plan a 3-day trip from JFK to Tokyo for three adults, April 10–12, 2027. Budget USD 3,000.";
   const discovery = generateFallbackDiscoveryReply(request, []);
-  assert.match(discovery.reply, /meals or dietary needs/);
+  assert.match(discovery.reply, /Meals and dietary needs/);
   const trip = generate(request);
   assert.match(trip.itinerary[0].activities[0].description, /3-traveler/);
 });
@@ -36,8 +36,12 @@ test("keeps asking for missing details and carries the Newark conversation into 
   assert.match(replyTo("im departing from newark nj").reply, /What dates/);
   assert.match(replyTo("April 10–12, 2027").reply, /How many people/);
   assert.match(replyTo("two").reply, /total budget and currency/);
-  assert.match(replyTo("$3,000").reply, /meals.*transport.*backup plan/);
-  const ready = replyTo("Vegan meals, trains, and rainy-day backups");
+  const preferences = replyTo("$3,000");
+  assert.match(preferences.reply, /allergies/);
+  assert.match(preferences.reply, /wheelchair access/);
+  assert.match(preferences.reply, /pace.*transport.*lodging/);
+  assert.match(preferences.reply, /must-see.*avoid.*backup plan/);
+  const ready = replyTo("Vegan meals, peanut allergy, wheelchair access, relaxed pace, trains, a private room, and rainy-day backups");
   assert.equal(ready.readyToBuild, true);
   assert.match(ready.reply, /Select Build itinerary/);
   assert.doesNotMatch(ready.reply, /\*\*|plan it/);
@@ -52,6 +56,8 @@ test("keeps asking for missing details and carries the Newark conversation into 
   assert.ok(trip.itinerary.flatMap(day => day.activities).some(activity =>
     activity.type === "restaurant" && /vegan/i.test(activity.description)));
   assert.ok(trip.itinerary.flatMap(day => day.activities).some(activity => /Rain backup/.test(activity.description)));
+  assert.ok(trip.itinerary[0].activities.some(activity => activity.type === "hotel" && /private room.*step-free access/.test(activity.description)));
+  assert.ok(trip.itinerary[0].activities.some(activity => activity.type === "restaurant" && /cross-contact/.test(activity.description)));
 });
 
 test("does not mistake the assistant's questions or the word budget for user answers", () => {
