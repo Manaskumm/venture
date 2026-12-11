@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 type ChatMode = "auto" | "discover" | "plan" | "estimate";
 
-const PLANNING_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
+const PLANNING_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
 const planCache = new Map<string, { payload: object; expiresAt: number }>();
 const PLAN_SHAPE = `{
   "summary": "short description of the plan or changes",
@@ -49,18 +49,20 @@ Use only the trip details the user entered. Treat provider listings as reference
 Choose real venues from the supplied listings by placeId. Use the listing's name and a placeId for each new hotel, restaurant, sight, and destination airport. Never invent venues, ratings, flight numbers, coordinates, or weather. For a flight estimate, use a route title with real IATA codes when known, choose a verified destination airport and use its placeId, and populate originCode and destinationCode with the primary 3-letter IATA airport codes for the departure and destination cities. A route estimate does not require a specific flight number or airline. Keep travel costs in the user's currency. For generic transit or downtime leave placeId out. If a venue can't be verified, skip it and mention the gap in the summary.
 Make the days distinct. Where choices exist, vary meals and group stops by area. Honor dates, mobility, dietary restrictions, and group needs. If revising, preserve unaffected activities and use the same names for preserved venues. Apply the edit to every day and meal the traveler requested, including the arrival and departure days. Use distinct restaurants for different meal slots on the same day, with lunch starting between 11:00 and 15:59 and dinner at 17:00 or later. Preserve the traveler’s stated dates and duration. Clearly distinguish estimates from live fares.`,
       });
-      const result = await model.generateContent([prompt, retryNote].filter(Boolean).join("\n\n"), { timeout: 20_000 });
+      const result = await model.generateContent([prompt, retryNote].filter(Boolean).join("\n\n"), { timeout: 35_000 });
       const parsed = readItineraryReply(result.response.text());
       if (!parsed) continue;
       const expected = requirements.destination.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
       const returned = parsed.trip.destination.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
       const matchingName = returned && (returned.includes(expected) || expected.includes(returned));
-      const trip = groundItinerary({ ...parsed.trip, destination: matchingName ? parsed.trip.destination : requirements.destination }, places, requirements.previous);
-      if (!trip) continue;
+      const grounded = groundItinerary({ ...parsed.trip, destination: matchingName ? parsed.trip.destination : requirements.destination }, places, requirements.previous);
+      if (!grounded) continue;
+      const trip = { ...grounded, duration: grounded.itinerary.length || grounded.duration };
       const missing = missingDailyMeals(trip, requirements.meals);
-      const correctDays = !requirements.duration || trip.duration === requirements.duration;
+      const correctDays = !requirements.duration || trip.itinerary.length === requirements.duration;
       const hasFlight = trip.itinerary[0].activities.some(activity => activity.type === "flight" && activity.locationQuery);
-      if (correctDays && !missing.length && (!requirements.needsFlight || hasFlight)) {
+      const isLastModel = modelName === PLANNING_MODELS.at(-1);
+      if (correctDays && !missing.length && (!requirements.needsFlight || hasFlight || isLastModel)) {
         return { trip: requirements.startDate ? alignTripDates(trip, requirements.startDate) : trip, summary: parsed.summary, modelName };
       }
       retryNote = [

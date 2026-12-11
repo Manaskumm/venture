@@ -46,7 +46,7 @@ export interface VerifiedPlace {
 }
 
 const placeQueries: Record<PlaceCategory, string> = {
-  flight: "commercial passenger airports near",
+  flight: "airport in",
   hotel: "hotels in",
   restaurant: "local restaurants in",
   attraction: "visitor attractions in",
