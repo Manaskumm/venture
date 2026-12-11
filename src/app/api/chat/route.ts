@@ -6,7 +6,6 @@ import {
   type Tool,
 } from "@google/generative-ai";
 import { NextResponse } from "next/server";
-import Groq from "groq-sdk";
 import { canUseLiveProviders } from "@/lib/live-provider-access";
 import {
   generateFallbackDiscoveryReply,
@@ -34,7 +33,7 @@ type TravelerProfileInput = {
   autonomyLevel?: string;
 };
 
-type ChatMode = "auto" | "discover" | "plan";
+type ChatMode = "auto" | "discover" | "plan" | "estimate";
 
 type CachedPlanResponse = {
   payload: Record<string, unknown>;
@@ -55,10 +54,6 @@ function stringFrom(value: unknown, fallback = "") {
 
 function numberFrom(value: unknown, fallback = 1) {
   return typeof value === "number" ? value : Number(value) || fallback;
-}
-
-function stripThinkTags(text: string): string {
-  return text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 }
 
 function hasValidItineraryJson(text: string): boolean {
@@ -108,57 +103,13 @@ export async function POST(req: Request) {
 
     const shouldDiscover = mode === "discover" || (mode === "auto" && !isPlanningRequest);
 
-    const liveEnabled = await canUseLiveProviders();
-    const geminiKey = liveEnabled ? process.env.GEMINI_API_KEY?.trim() : "";
-    const groqKey = liveEnabled ? process.env.GROQ_API_KEY?.trim() : "";
-
     if (shouldDiscover) {
-      const discoveryPrompt = `You are VENTURE, an elite AI travel architect in the DISCOVERY phase.
-Your only goal is to gather missing trip details before an itinerary is built.
-
-TRAVELER PROFILE:
-- NAME: ${profile.name || "Guest"}
-- NATIONALITY: ${profile.nationality || "Not specified"}
-- ACCESSIBILITY: ${profile.accessibilityNeeds || "Not specified"}
-- DIETARY: ${profile.mealPreference || "None"}
-
-CRITICAL RULE: You MUST know the user's origin (where they are traveling from) to plan flights. If the user has not provided their origin city or airport, you MUST ask for it.
-Ask one or two focused questions only when details are missing.
-Prioritize origin (crucial for flights), destination, dates or duration, travelers, budget/currency, pace, must-see places, accessibility, and flight needs.
-If the request already has enough detail, reply with a short confirmation and ask the user to confirm that you should build the itinerary.
-Never create a day-by-day itinerary, schedule, budget table, flight list, hotel list, JSON, markdown JSON, or code block in this phase.`;
-
-      if (groqKey) {
-        try {
-          const groq = new Groq({ apiKey: groqKey, maxRetries: 0, timeout: 12_000 });
-          const groqHistory = history.map((msg) => ({
-            role: msg.sender === "me" ? ("user" as const) : ("assistant" as const),
-            content: msg.content,
-          }));
-
-          const groqResponse = await groq.chat.completions.create({
-            messages: [
-              { role: "system", content: discoveryPrompt },
-              ...groqHistory,
-              { role: "user", content: message },
-            ],
-            model: "qwen/qwen3.8-27b",
-            temperature: 0.7,
-          });
-
-          const rawReply = groqResponse.choices[0]?.message?.content || "";
-          const reply = stripThinkTags(rawReply);
-          if (reply) {
-            return NextResponse.json({ reply, source: "groq" });
-          }
-        } catch {
-          console.warn("Groq discovery failed, using built-in discovery.");
-        }
-      }
-
-      const fallbackReply = generateFallbackDiscoveryReply(message, history, profile);
-      return NextResponse.json({ reply: fallbackReply, source: "demo" });
+      const discovery = generateFallbackDiscoveryReply(message, history);
+      return NextResponse.json({ ...discovery, source: "demo" });
     }
+
+    const liveEnabled = mode !== "estimate" && await canUseLiveProviders();
+    const geminiKey = liveEnabled ? process.env.GEMINI_API_KEY?.trim() : "";
 
     // PHASE 2: PLANNING & REFINEMENT (Gemini Flash-Lite + Live SerpApi Google Flights & Google Hotels)
     const planCacheKey = JSON.stringify({
@@ -274,6 +225,7 @@ Build a concise, realistic day-by-day travel plan.
 2. Use the real airline, flight number, duration, price, and bookingUrl from 'find_optimal_flights', and the real hotel name, price, rating, GPS coordinates (lat, lng), and bookingUrl from 'find_optimal_hotel'.
 3. Respond with a brief 1-2 sentence summary followed by a STRICT VALID JSON block. Keep activity descriptions concise (1 sentence each).
 4. Include exact itinerary dates, day-specific weather estimates, and lat/lng coordinates on every activity.
+5. Use the traveler's meal, transport, and budget preferences. Flag material assumptions and include practical alternatives in activity descriptions when the traveler raises a concern or when a stop depends on weather or availability.
 
 ## JSON STRUCTURE
 {

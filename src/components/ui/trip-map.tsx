@@ -283,7 +283,7 @@ export function TripMap({
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           {resolvedPoints.length > 0 && (
             <button
               type="button"

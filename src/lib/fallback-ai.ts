@@ -888,6 +888,7 @@ const DESTINATION_TEMPLATES: DestinationTemplate[] = [
 ];
 
 const AIRPORT_LOOKUP: Array<{ match: RegExp; code: string; name: string }> = [
+  { match: /\b(newark|ewr)\b/i, code: "EWR", name: "Newark (EWR)" },
   { match: /\b(new york|nyc|jfk|manhattan|brooklyn)\b/i, code: "JFK", name: "New York (JFK)" },
   { match: /\b(boston|bos)\b/i, code: "BOS", name: "Boston (BOS)" },
   { match: /\b(london|lhr|gatwick)\b/i, code: "LHR", name: "London (LHR)" },
@@ -904,15 +905,50 @@ const AIRPORT_LOOKUP: Array<{ match: RegExp; code: string; name: string }> = [
   { match: /\b(tokyo|hnd|nrt)\b/i, code: "HND", name: "Tokyo (HND)" },
 ];
 
+const DISCOVERY_QUESTIONS = {
+  destination: "Where would you like to go?",
+  origin: "Where are you departing from? A city or airport is enough.",
+  timing: "What dates are you traveling, or how many days should I plan for?",
+  travelers: "How many people are traveling?",
+  budget: "What's your total budget and currency? A rough range is fine. You can also say ‘flexible’.",
+  preferences: "Anything else about meals or dietary needs, local transport, or concerns you'd like a backup plan for? You can say ‘no preferences’.",
+};
+
 function combineConversationText(message: string, history: FallbackHistoryMessage[]): string {
   const counts: Record<string, number> = {
     one: 1, two: 2, three: 3, four: 4, five: 5,
     six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   };
-  return [...history.map((h) => h.content), message].join("\n").replace(
-    /\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?=\s+(?:adults?|travelers?|people|persons?|guests?|kids?|children)\b)/gi,
+  const turns: FallbackHistoryMessage[] = [...history, { sender: "me", content: message }];
+  const answers = turns.flatMap((turn, index) => {
+    if (turn.sender !== "me") return [];
+    const content = turn.content.trim();
+    const previous = turns[index - 1];
+    const question = previous?.sender === "other" ? previous.content : "";
+    if (question === DISCOVERY_QUESTIONS.origin && !extractOriginSource(content) && isPlaceAnswer(content)) {
+      return [`Origin: ${content}`];
+    }
+    if (question === DISCOVERY_QUESTIONS.destination && isPlaceAnswer(content)) {
+      return [`Destination: ${content}`];
+    }
+    if (question === DISCOVERY_QUESTIONS.travelers && /^(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[.!]?$/.test(content.toLowerCase())) {
+      return [`Travelers: ${content.replace(/[.!]$/, "")} travelers`];
+    }
+    if (question === DISCOVERY_QUESTIONS.budget && /^(?:\d[\d,.]*|flexible|no (?:budget|limit)|undecided)[.!]?$/i.test(content)) {
+      return [`Budget: ${content}`];
+    }
+    if (question === DISCOVERY_QUESTIONS.preferences && content) return [`Trip preferences: ${content}`];
+    return [content];
+  });
+  return answers.join("\n").replace(
+    /\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?=[ \t-]+(?:adults?|travelers?|people|persons?|guests?|kids?|children|days?|nights?|weeks?)\b)/gi,
     (word) => String(counts[word.toLowerCase()]),
   );
+}
+
+function isPlaceAnswer(text: string): boolean {
+  return /^[\p{L}][\p{L} \t,.&'-]{1,55}$/u.test(text) &&
+    !/\b(?:yes|okay|sure|unknown|not sure|flexible|please|days?|weeks?)\b/i.test(text);
 }
 
 function extractCurrency(text: string, defaultSym = "$", defaultCode = "USD"): { symbol: string; code: string; multiplier: number } {
@@ -939,48 +975,53 @@ function extractDuration(text: string): number {
   if (weekMatch) {
     return Math.min(parseInt(weekMatch[1], 10) * 7, 10);
   }
+  const dateRange = text.match(/\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?\s*(?:[-–—]|to)\s*(\d{1,2})(?:st|nd|rd|th)?\b/i);
+  if (dateRange) {
+    const firstDay = Number(dateRange[1]);
+    const lastDay = Number(dateRange[2]);
+    if (firstDay > 0 && lastDay >= firstDay && lastDay <= 31) return Math.min(lastDay - firstDay + 1, 14);
+  }
   return 5;
 }
 
 function extractTravelers(text: string): number {
-  const match = text.match(/(\d+)\s*(?:adult|adults|traveler|travelers|people|person|persons|guest|guests)/i);
-  const kidMatch = text.match(/(\d+)\s*(?:kid|kids|child|children)/i);
-  const adults = match ? parseInt(match[1], 10) : 2;
+  const match = text.match(/\b(\d+)[ \t]*(?:adults?|travelers?|people|persons?|guests?)\b/i);
+  const labeled = text.match(/^Travelers:[ \t]*(\d+)\b/im);
+  const kidMatch = text.match(/\b(\d+)[ \t]*(?:kids?|child|children)\b/i);
+  const adults = match ? Number(match[1]) : labeled ? Number(labeled[1]) : /\b(?:solo|just me|by myself)\b/i.test(text) ? 1 : 2;
   const kids = kidMatch ? parseInt(kidMatch[1], 10) : 0;
   return Math.max(1, Math.min(10, adults + kids));
 }
 
+function extractOriginSource(text: string): string {
+  const explicit = [...text.matchAll(/^Origin:[ \t]*(.+)$/gim)].at(-1);
+  const phrased = [...text.matchAll(/\b(?:from|departing(?: from)?)\s+([\p{L}][\p{L} .'-]{1,38}?)(?=\s+(?:to|for|in|on|with|starting|budget)\b|[,;!?\n]|\.(?:\s|$)|$)/giu)].at(-1);
+  return (explicit?.[1] || phrased?.[1] || "").trim();
+}
+
 function extractOrigin(text: string): { code: string; label: string } {
-  const explicitOrigin = text.match(/Origin:\s*([^\n]+)/i);
-  const fromMatch = text.match(/\bfrom\s+([A-Z][a-zA-Z\s]{2,24}?)(?=\s+(?:to|for|in|on|with|,|\.)|$)/);
-  const source = explicitOrigin?.[1]?.trim() || fromMatch?.[1]?.trim() || "";
+  const source = extractOriginSource(text);
 
   if (source) {
     for (const entry of AIRPORT_LOOKUP) {
       if (entry.match.test(source)) {
-        return { code: entry.code, label: source };
+        return { code: entry.code, label: entry.name };
       }
     }
-    return { code: source.slice(0, 3).toUpperCase(), label: source };
-  }
-
-  for (const entry of AIRPORT_LOOKUP) {
-    if (new RegExp(`from\\s+${entry.match.source}`, "i").test(text)) {
-      return { code: entry.code, label: entry.name };
-    }
+    return { code: /^[A-Z]{3}$/.test(source) ? source : "", label: source };
   }
 
   return { code: "JFK", label: "New York (JFK)" };
 }
 
 function extractGenericDestination(text: string): string {
-  const labeled = text.match(/Destination:\s*([^\n]+)/i);
+  const labeled = text.match(/^Destination:[ \t]*(.+)$/im);
   if (labeled?.[1]?.trim()) return labeled[1].trim();
 
-  const toMatch = text.match(/\b(?:to|in|visit|explore|around)\s+([A-Z][a-zA-Z\s,&-]{2,32}?)(?=\s+(?:from|for|in|with|budget|during|on|\.)|\n|$)/);
+  const toMatch = text.match(/\b(?:to|in|visit|explore|around)\s+([\p{L}][\p{L}\s&'-]{1,45}?)(?=\s+(?:from|for|in|with|budget|during|on|starting)\b|[,;.!?\n]|$)/iu);
   if (toMatch?.[1]?.trim()) return toMatch[1].trim();
 
-  return "Barcelona, Spain";
+  return "";
 }
 
 function formatIsoDate(date: Date): string {
@@ -1046,7 +1087,7 @@ function applyDietaryAndAccessibilityNotes(
 ): Activity {
   const notes: string[] = [];
   if (activity.type === "restaurant" && profile.mealPreference && profile.mealPreference !== "none") {
-    notes.push(`${profile.mealPreference} options highlighted`);
+    notes.push(`Check ${profile.mealPreference} options with the restaurant`);
   }
   if (profile.accessibilityNeeds?.trim()) {
     if (activity.type === "hotel") {
@@ -1067,48 +1108,31 @@ function applyDietaryAndAccessibilityNotes(
 export function generateFallbackDiscoveryReply(
   message: string,
   history: FallbackHistoryMessage[],
-  profile: FallbackProfile
-): string {
+): { reply: string; readyToBuild: boolean } {
   const fullText = combineConversationText(message, history);
-  const hasOrigin =
-    /Origin:\s*\S+/i.test(fullText) ||
-    /\bfrom\s+[a-z]{3,}/i.test(fullText) ||
-    /\bdeparting\s+[a-z]{3,}/i.test(fullText);
-  const hasDestination =
-    /Destination:\s*\S+/i.test(fullText) ||
-    DESTINATION_TEMPLATES.some((t) => t.match.test(fullText)) ||
-    /\b(?:to|in|visit|explore)\s+[a-z]{3,}/i.test(fullText);
-  const hasDuration =
-    /Dates or duration:\s*\S+/i.test(fullText) ||
-    /\b\d+\s*[-\s]?(?:day|days|night|nights|week|weeks)\b/i.test(fullText);
-  const hasTravelers =
-    /Travelers:\s*\S+/i.test(fullText) ||
-    /\b\d+\s*(?:adult|adults|kid|kids|traveler|travelers|people|person|solo|couple|family)\b/i.test(fullText);
-  const hasBudget =
-    /Budget:\s*\S+/i.test(fullText) ||
-    /(\$|€|£|₹|usd|eur|gbp|inr|aed|budget|luxury|boutique|mid-range)/i.test(fullText);
+  const destination = extractGenericDestination(fullText) || DESTINATION_TEMPLATES.find((t) => t.match.test(fullText))?.destination;
+  const origin = extractOriginSource(fullText);
+  const hasTiming = /^(?:Dates or duration):[ \t]*\S/im.test(fullText) ||
+    /\b\d+\s*-?\s*(?:days?|nights?|weeks?)\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d/i.test(fullText);
+  const hasTravelers = /^Travelers:[ \t]*\S/im.test(fullText) ||
+    /\b(?:\d+[ \t]*(?:adults?|kids?|children|travelers?|people|persons?|guests?)|solo|just me|by myself)\b/i.test(fullText);
+  const hasBudget = /^Budget:[ \t]*\S/im.test(fullText) ||
+    /[$€£₹¥]\s*\d|\b(?:usd|eur|gbp|inr|aed|cad|aud|jpy)\s*\d|\d[\d,.]*\s*(?:usd|eur|gbp|inr|aed|cad|aud|jpy|dollars?|euros?|pounds?|yen)\b|\bbudget(?: is)?\s+\d/i.test(fullText);
 
-  const missing: string[] = [];
-  if (!hasDestination) missing.push("which destination you'd like to explore");
-  if (!hasOrigin) missing.push("your departure city or airport (for flight estimates)");
-  if (!hasDuration) missing.push("how many days or which dates you have in mind");
-  if (!hasTravelers) missing.push("how many travelers are going");
-  if (!hasBudget) missing.push("your target budget or comfort level");
+  const nextQuestion = [
+    !destination && DISCOVERY_QUESTIONS.destination,
+    !origin && DISCOVERY_QUESTIONS.origin,
+    !hasTiming && DISCOVERY_QUESTIONS.timing,
+    !hasTravelers && DISCOVERY_QUESTIONS.travelers,
+    !hasBudget && DISCOVERY_QUESTIONS.budget,
+    !/^Trip preferences:[ \t]*\S/im.test(fullText) && DISCOVERY_QUESTIONS.preferences,
+  ].find(Boolean);
 
-  const greetingName = profile.name && profile.name !== "Guest" ? `, ${profile.name}` : "";
-
-  if (missing.length === 0 || history.length >= 2) {
-    const dest = DESTINATION_TEMPLATES.find((t) => t.match.test(fullText))?.destination || extractGenericDestination(fullText);
-    const days = extractDuration(fullText);
-    const origin = extractOrigin(fullText);
-    return `Got it${greetingName}! I have everything needed for your ${days}-day trip from ${origin.label} to ${dest}.\n\nReply **"yes"** or **"plan it"** and I'll generate your full day-by-day itinerary with interactive map pins, flight estimates, and dining stops.`;
-  }
-
-  const questions = missing.slice(0, 2);
-  if (questions.length === 1) {
-    return `Exciting trip${greetingName}! Before I architect the full itinerary, could you share ${questions[0]}?`;
-  }
-  return `Sounds like a great getaway${greetingName}! To tailor the flights, pacing, and stays accurately, could you share:\n\n1. ${questions[0].charAt(0).toUpperCase() + questions[0].slice(1)}\n2. ${questions[1].charAt(0).toUpperCase() + questions[1].slice(1)}`;
+  if (nextQuestion) return { reply: nextQuestion, readyToBuild: false };
+  return {
+    reply: `Your trip brief for ${destination} is ready. Select Build itinerary to turn it into a day-by-day plan.`,
+    readyToBuild: true,
+  };
 }
 
 function buildGenericTemplate(destinationName: string): DestinationTemplate {
@@ -1396,15 +1420,19 @@ export function generateFallbackItinerary(
   }
 
   const fullText = combineConversationText(message, history);
-  const matchedTemplate = DESTINATION_TEMPLATES.find((t) => t.match.test(fullText));
   const genericDest = extractGenericDestination(fullText);
-  const template = matchedTemplate || buildGenericTemplate(genericDest);
+  const matchedTemplate = DESTINATION_TEMPLATES.find((t) => t.match.test(genericDest || fullText));
+  const template = matchedTemplate || buildGenericTemplate(genericDest || "Barcelona, Spain");
 
   const duration = extractDuration(fullText);
   const travelers = extractTravelers(fullText);
   const origin = extractOrigin(fullText);
   const currency = extractCurrency(fullText, template.defaultCurrencySymbol, template.defaultCurrencyCode);
   const startDate = inferStartDateIso(fullText);
+  const mealPreference = fullText.match(/\b(?:vegan|vegetarian|gluten[- ]free|halal|kosher)\b/i)?.[0];
+  const tripProfile = mealPreference ? { ...profile, mealPreference } : profile;
+  const localTransport = fullText.match(/\b(?:public transit|public transport|trains?|subway|metro|buses?|taxis?|rental car)\b/i)?.[0];
+  const wantsRainBackup = /\b(?:rain|rainy|bad weather|weather backup)\b/i.test(fullText);
   const tierFactor =
     profile.budgetTier === "luxury" ? 1.5 : profile.budgetTier === "budget" ? 0.72 : 1;
 
@@ -1426,7 +1454,7 @@ export function generateFallbackItinerary(
         applyDietaryAndAccessibilityNotes(
           {
             time: "09:30",
-            name: `Flight ${origin.code} → ${template.airportCode}`,
+            name: `Flight ${origin.code || origin.label} → ${template.airportCode}`,
             description: `Estimated ${travelers}-traveler fare (${profile.seatPreference || "window"} seat preference) arriving into ${template.airportName}. Verify live fares on Google Flights.`,
             type: "flight",
             locationQuery: template.airportName,
@@ -1434,9 +1462,9 @@ export function generateFallbackItinerary(
             lng: template.airportLng,
             estimatedCost: flightCost,
             rating: 4.7,
-            bookingUrl: `https://www.google.com/travel/flights/search?q=${encodeURIComponent(`flights from ${origin.code} to ${template.airportCode} on ${startDate}`)}`,
+            bookingUrl: `https://www.google.com/travel/flights/search?q=${encodeURIComponent(`flights from ${origin.code || origin.label} to ${template.airportCode} on ${startDate}`)}`,
           },
-          profile
+          tripProfile
         ),
         applyDietaryAndAccessibilityNotes(
           {
@@ -1451,7 +1479,7 @@ export function generateFallbackItinerary(
             rating: template.hotel.rating,
             bookingUrl: `https://www.google.com/travel/hotels/${encodeURIComponent(template.destination)}`,
           },
-          profile
+          tripProfile
         )
       );
     }
@@ -1462,7 +1490,11 @@ export function generateFallbackItinerary(
           {
             time: item.time,
             name: item.name,
-            description: item.description,
+            description: [
+              item.description,
+              item.type === "transport" && localTransport && `Preferred transport: ${localTransport}. Check availability for this leg.`,
+              item.type === "attraction" && wantsRainBackup && "Rain backup: swap this stop for an indoor attraction nearby.",
+            ].filter(Boolean).join(" "),
             type: item.type,
             locationQuery: item.locationQuery,
             lat: item.lat,
@@ -1470,7 +1502,7 @@ export function generateFallbackItinerary(
             estimatedCost: Math.round(item.costUsd * travelers * tierFactor * currency.multiplier),
             rating: item.rating,
           },
-          profile
+          tripProfile
         )
       );
     }
@@ -1498,6 +1530,7 @@ export function generateFallbackItinerary(
     destination: template.destination,
     duration,
     startDate,
+    originCode: origin.code || undefined,
     currencySymbol: currency.symbol,
     currencyCode: currency.code,
     totalEstimatedCost,

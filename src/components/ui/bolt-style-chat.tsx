@@ -103,7 +103,6 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
       trip.budget.trim() && `Budget: ${trip.budget.trim()}`,
       hasTripBasics && `Pace: ${trip.pace}`,
       trip.requests.trim() && `Special requests: ${trip.requests.trim()}`,
-      "Include itinerary, stays, meals, transport, budget ranges, risk notes, assumptions, and backup options.",
     ].filter(Boolean);
 
     return lines.join("\n");
@@ -126,7 +125,7 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
         }}
       />
 
-      <header className="relative z-20 mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-5 py-5 md:px-8">
+      <header className="relative z-20 mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-4 sm:px-5 sm:py-5 md:px-8">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#151922] text-[#E5C9A0]">
             <Compass className="h-4 w-4" />
@@ -134,11 +133,11 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
           <span className="font-serif text-xl tracking-tight text-white">Venture</span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex max-w-full flex-wrap items-center gap-2 sm:gap-2.5">
           <Link
             href="/ventures"
             prefetch={false}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#151922] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/20 hover:bg-[#1b202b] hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#151922] px-2.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/20 hover:bg-[#1b202b] hover:text-white sm:px-3.5"
           >
             <Bookmark className="h-3.5 w-3.5 text-[#E5C9A0]" />
             Saved Trips
@@ -259,7 +258,7 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
                       type="button"
                       key={pace}
                       onClick={() => updateTrip("pace", pace)}
-                      className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                      className={`min-w-0 rounded-lg border px-1 py-2 text-xs font-medium wrap-anywhere transition sm:px-3 ${
                         trip.pace === pace
                           ? "border-blue-500/70 bg-blue-600 text-white"
                           : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white"
@@ -291,7 +290,7 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
             disabled={!canSubmit}
             className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Build itinerary
+            Start planning
             <ArrowRight className="h-4 w-4" />
           </button>
 

@@ -6,7 +6,7 @@ Venture is a travel itinerary planner built for a hackathon. Describe a trip, an
 
 ## How it works
 
-The planner uses Groq for the conversation that collects trip details. Gemini generates the itinerary and can call flight and hotel search tools backed by SerpApi. The interface displays activities, estimated costs, and a map. Prisma stores saved itineraries in PostgreSQL, with Clerk handling sign-in.
+The planner collects trip details without calling an AI provider. Gemini can generate the itinerary and use flight and hotel search tools backed by SerpApi. The interface displays activities, estimated costs, and a map. Prisma stores saved itineraries in PostgreSQL, with Clerk handling sign-in.
 
 The app uses Next.js, React, and TypeScript. The main parts are:
 
@@ -29,8 +29,7 @@ Create a `.env` file in the repository root with your own service credentials:
 
 | Variable | Used for |
 | --- | --- |
-| `GEMINI_API_KEY` | Itinerary generation and conversation fallback |
-| `GROQ_API_KEY` | Trip-planning conversation |
+| `GEMINI_API_KEY` | Live itinerary generation |
 | `DATABASE_URL` | PostgreSQL connection for saved trips |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk sign-in interface |
 | `CLERK_SECRET_KEY` | Server-side authentication |

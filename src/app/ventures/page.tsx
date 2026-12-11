@@ -212,10 +212,10 @@ export default function VenturesPage() {
         </div>
 
         {loadError && (
-          <div className="max-w-6xl mx-auto mb-8 flex items-center justify-between gap-4 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-3.5 text-sm text-red-200">
-            <div className="flex items-center gap-3">
+          <div className="mx-auto mb-8 flex max-w-6xl flex-wrap items-center justify-between gap-4 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-3.5 text-sm text-red-200">
+            <div className="flex min-w-0 items-center gap-3">
               <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
-              <span>{loadError}</span>
+              <span className="min-w-0 wrap-anywhere">{loadError}</span>
             </div>
             <button
               onClick={loadVentures}
@@ -275,10 +275,10 @@ export default function VenturesPage() {
                       </span>
                     </div>
 
-                    <h3 className="text-2xl font-serif tracking-tight text-white group-hover:text-[#E5C9A0] transition-colors break-words">
+                    <h3 className="font-serif text-2xl tracking-tight text-white wrap-anywhere transition-colors group-hover:text-[#E5C9A0]">
                       {venture.destination}
                     </h3>
-                    <p className="text-xs text-zinc-400 mt-1 mb-5 break-words">
+                    <p className="mb-5 mt-1 text-xs text-zinc-400 wrap-anywhere">
                       {venture.weatherSummary
                         ? `${venture.weatherSummary} · ${stopCount} stops`
                         : `${stopCount} planned stops`}
