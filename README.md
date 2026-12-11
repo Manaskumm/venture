@@ -6,7 +6,7 @@ Venture is a travel itinerary planner built for a hackathon. Describe a trip, an
 
 ## How it works
 
-The planner uses Groq for the trip discussion when configured and has built-in discovery for demo mode or provider outages. Gemini can generate the itinerary and use flight and hotel search tools backed by SerpApi. The interface displays activities, estimated costs, and a map. Prisma stores saved itineraries in PostgreSQL, with Clerk handling sign-in.
+Groq gathers the traveler's preferences and Gemini builds or revises the itinerary using place listings from SerpApi. Estimates use real venue names and locations with approximate costs. Signed-in travelers can also request live flight and hotel options. Prisma stores saved itineraries in PostgreSQL, with Clerk handling sign-in.
 
 The app uses Next.js, React, and TypeScript. The main parts are:
 
@@ -30,11 +30,11 @@ Create a `.env` file in the repository root with your own service credentials:
 | Variable | Used for |
 | --- | --- |
 | `GROQ_API_KEY` | Trip discussion, including for signed-out travelers |
-| `GEMINI_API_KEY` | Live itinerary generation |
+| `GEMINI_API_KEY` | Itinerary generation and edits |
 | `DATABASE_URL` | PostgreSQL connection for saved trips |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk sign-in interface |
 | `CLERK_SECRET_KEY` | Server-side authentication |
-| `SERPAPI_KEY` | Flight and hotel searches; required for live search results |
+| `SERPAPI_KEY` | Place verification and live flight and hotel searches |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Optional embedded map |
 
 Generate the Prisma client and create the tables in a development database:

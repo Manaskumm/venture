@@ -40,6 +40,7 @@ import type { LucideIcon } from "lucide-react";
 import { BoltStyleChat } from "@/components/ui/bolt-style-chat";
 import { AILoader } from "@/components/ui/ai-loader";
 import { RayBackground } from "@/components/ui/ray-background";
+import { clearLegacyEstimatePins, isLegacyEstimate } from "@/lib/itinerary-results";
 
 type PlannerLayer = "chat" | "settings";
 type VentureMessage = {
@@ -48,13 +49,6 @@ type VentureMessage = {
   readyToBuild?: boolean;
   tripBrief?: string;
 };
-
-const QUICK_REFINEMENTS = [
-  "Make it more budget-friendly",
-  "Slow down the pace",
-  "Add a day",
-  "Upgrade to luxury stays",
-];
 
 function LockedView({
   title,
@@ -233,7 +227,7 @@ function WeatherBadge({
   day?: TripData["itinerary"][number];
 }) {
   const weather = day?.weather;
-  if (!weather) return <>{tripData.weatherSummary || "Weather estimate pending"}</>;
+  if (!weather) return <>Weather unavailable</>;
 
   const wantsImperial = usesImperialWeather(tripData);
   const tempF =
@@ -264,13 +258,15 @@ function WeatherBadge({
 
   const rain =
     typeof weather.precipitationChance === "number"
-      ? `${weather.precipitationChance}% rain`
+      ? `${weather.precipitationChance}% precipitation`
       : "";
   const baseText = [weather.summary, primaryTemp, rain].filter(Boolean).join(" · ");
 
   return (
     <span className="relative group cursor-help z-50">
-      {baseText}
+      {weather.source === "open-meteo" ? (
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" title="Forecast from Open-Meteo">{baseText}</a>
+      ) : baseText}
       {altTemp && (
         <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#13161C] text-white text-[10px] font-mono rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap shadow-xl border border-white/10">
           {altTemp}
@@ -341,7 +337,8 @@ export default function PlannerPage() {
   const [travelDrawerTab, setTravelDrawerTab] = useState<"flights" | "hotels">("flights");
   const { isSignedIn } = useAppAuth();
 
-  const hasPlan = tripData.itinerary.length > 0 && tripData.itinerary[0].activities.length > 0;
+  const legacyEstimate = isLegacyEstimate(tripData);
+  const hasPlan = legacyEstimate || (tripData.itinerary.length > 0 && tripData.itinerary[0].activities.length > 0);
 
   const returnToLanding = () => {
     setTripData({
@@ -371,7 +368,7 @@ export default function PlannerPage() {
       const parsedTrip = JSON.parse(savedTrip) as TripData;
       if (parsedTrip.itinerary?.length) {
         timeoutId = window.setTimeout(() => {
-          setTripData(parsedTrip);
+          setTripData(clearLegacyEstimatePins(parsedTrip));
           setMapFocusQuery(null);
           setActiveDay(1);
           setIsStarted(true);
@@ -506,7 +503,6 @@ export default function PlannerPage() {
         body: JSON.stringify({
           message,
           history: requestHistory,
-          profile,
           mode,
           tripBrief,
         }),
@@ -562,11 +558,11 @@ export default function PlannerPage() {
     }
   };
 
-  const refineCurrentTrip = async (customRequest?: string) => {
-    const request = (customRequest ?? ventureInput).trim();
+  const refineCurrentTrip = async () => {
+    const request = ventureInput.trim();
     if (!request || isRefiningTrip) return;
 
-    if (!customRequest) setVentureInput("");
+    setVentureInput("");
     setVentureMessages((current) => [...current, { role: "user", content: request }]);
     setIsRefiningTrip(true);
 
@@ -577,19 +573,10 @@ export default function PlannerPage() {
         body: JSON.stringify({
           mode: "plan",
           message: [
-            "Modify the current itinerary based on the traveler request.",
-            "Return a short natural-language summary first, then a complete updated JSON itinerary using the exact required schema.",
-            "Keep good existing activities unless the request conflicts with them.",
-            "Apply meal edits to all requested days. For ‘each day’ or ‘every day’, schedule a separate named restaurant for each requested meal on every itinerary day. Use the city the traveler is in that day. If you cannot suggest a real venue that fits, say which meal and day are missing. Do not create a restaurant using the request text as its name or invent a rating.",
-            "If the traveler request names specific sights, landmarks, museums, restaurants, neighborhoods, experiences, venues, parks, beaches, hikes, monuments, or photo locations, include each named place as a scheduled itinerary activity unless impossible. Preserve the exact place name when practical, use a precise locationQuery, and explain any impossible fit in the summary.",
-            "For flights, include route, carrier or carrier type, nonstop/connection notes, timing, cabin/seat assumptions, estimated fare, and a Google Flights search URL in bookingUrl. Do not claim prices are live; label them as estimates to verify on Google Flights.",
-            "Keep or update startDate, each day.date, and each day.weather. Weather should be day-specific and use the destination's usual unit system: Fahrenheit for imperial/Fahrenheit destinations, Celsius for metric destinations.",
-            "Preserve and apply traveler profile constraints including accessibility, mobility, dietary, seat, budget, and nationality needs.",
             `Traveler request: ${request}`,
             `Current itinerary JSON: ${JSON.stringify(tripData)}`,
           ].join("\n\n"),
           history: [],
-          profile,
         }),
       });
 
@@ -638,7 +625,7 @@ export default function PlannerPage() {
   };
 
   const saveCurrentTrip = async () => {
-    if (saveStatus === "saving" || saveStatus === "saved") return;
+    if (legacyEstimate || saveStatus === "saving" || saveStatus === "saved") return;
 
     setSaveStatus("saving");
     setGenerationError(null);
@@ -899,7 +886,7 @@ export default function PlannerPage() {
           >
             {isGenerating && chatHistory.length === 0 ? (
               <AILoader text="Planning your itinerary" />
-            ) : generationError ? (
+            ) : generationError && chatHistory.length === 0 ? (
               <div className="flex min-h-screen w-full flex-col items-center justify-center px-6 text-center">
                 <div className="max-w-md rounded-2xl border border-red-500/20 bg-[#13161C] p-8 shadow-2xl">
                   <Sparkles className="mx-auto mb-4 h-7 w-7 text-red-400" />
@@ -954,6 +941,7 @@ export default function PlannerPage() {
                     </button>
                   </div>
                 </div>
+                {generationError && <p role="alert" className="mb-3 text-sm text-red-300">{generationError}</p>}
 
                 <div
                   ref={chatScrollRef}
@@ -1146,7 +1134,7 @@ export default function PlannerPage() {
                     {isSignedIn ? (
                       <>
                         <button
-                          disabled={saveStatus === "saving" || saveStatus === "saved"}
+                          disabled={legacyEstimate || saveStatus === "saving" || saveStatus === "saved"}
                           onClick={saveCurrentTrip}
                           className={`w-full mt-3 py-2.5 rounded-xl text-white text-xs font-semibold transition disabled:opacity-60 ${
                             saveStatus === "saved"
@@ -1210,14 +1198,33 @@ export default function PlannerPage() {
                         </button>
                         <button
                           type="button"
+                          disabled={legacyEstimate}
                           onClick={() => setIsVentureOpen(true)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-white transition"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-white transition disabled:opacity-50"
                         >
                           <Bot className="h-3.5 w-3.5" />
                           Edit itinerary
                         </button>
                       </div>
                     </div>
+
+                    {legacyEstimate && (
+                      <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-amber-200">
+                        <span>This saved estimate used placeholder locations.</span>
+                        <button
+                          type="button"
+                          disabled={isGenerating}
+                          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                          onClick={() => generatePlan([
+                            `Destination: ${tripData.destination}`,
+                            `Dates or duration: ${tripData.startDate || tripData.itinerary[0]?.date || ""} for ${tripData.duration} days`,
+                          ].join("\n"), "estimate")}
+                        >
+                          {isGenerating ? "Rebuilding…" : "Rebuild itinerary"}
+                        </button>
+                        {generationError && <span role="alert">{generationError}</span>}
+                      </div>
+                    )}
 
                     <div className="relative -mx-2 overflow-x-auto px-2 pb-1 scrollbar-hide min-w-0">
                       <TimelineRail
@@ -1262,7 +1269,7 @@ export default function PlannerPage() {
                       {isSignedIn ? (
                         <button
                           type="button"
-                          disabled={saveStatus === "saving" || saveStatus === "saved"}
+                          disabled={legacyEstimate || saveStatus === "saving" || saveStatus === "saved"}
                           onClick={saveCurrentTrip}
                           className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
                         >
@@ -1400,16 +1407,18 @@ export default function PlannerPage() {
                                         {activity.type === "flight" ? "Flights" : "Details"}
                                       </a>
                                     )}
-                                    <button
-                                      type="button"
-                                      className="text-xs font-medium text-zinc-400 hover:text-white transition"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setMapFocusQuery(activity.locationQuery);
-                                      }}
-                                    >
-                                      Focus pin
-                                    </button>
+                                    {activity.locationQuery && (
+                                      <button
+                                        type="button"
+                                        className="text-xs font-medium text-zinc-400 hover:text-white transition"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setMapFocusQuery(activity.locationQuery);
+                                        }}
+                                      >
+                                        Focus pin
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                               </motion.div>
@@ -1421,6 +1430,7 @@ export default function PlannerPage() {
 
                     <div className="flex-1 min-w-0 rounded-2xl overflow-hidden border border-white/[0.08] shadow-xl relative bg-[#0B0D10] min-h-[340px]">
                       <TripMap
+                        key={baseQuery}
                         destination={tripData.destination}
                         mapQuery={baseQuery}
                         activities={currentDayPlan?.activities || []}
@@ -1457,7 +1467,7 @@ export default function PlannerPage() {
                       </button>
                     </div>
                     <p className="text-zinc-400 text-sm mb-8">
-                      Defaults saved here are included automatically whenever you generate a trip.
+                      Save preferences here for reference. Include anything you want Venture to use in your trip request.
                     </p>
 
                     <div className="mb-6 p-6 md:p-8 rounded-2xl bg-[#13161C] border border-white/[0.08]">
@@ -1710,20 +1720,6 @@ export default function PlannerPage() {
                 </div>
 
                 <div className="border-t border-white/[0.08] p-4 space-y-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_REFINEMENTS.map((suggestion) => (
-                      <button
-                        key={suggestion}
-                        type="button"
-                        disabled={isRefiningTrip}
-                        onClick={() => refineCurrentTrip(suggestion)}
-                        className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-zinc-300 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
-                      >
-                        {suggestion}
-                      </button>
-                    ))}
-                  </div>
-
                   <div className="flex gap-2.5 rounded-xl border border-white/[0.09] bg-[#0B0D10]/80 p-2">
                     <textarea
                       value={ventureInput}

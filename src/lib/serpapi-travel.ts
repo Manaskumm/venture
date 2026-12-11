@@ -33,6 +33,69 @@ export interface HotelOption {
   bookingUrl: string;
 }
 
+export type PlaceCategory = "flight" | "hotel" | "restaurant" | "attraction";
+
+export interface VerifiedPlace {
+  id: string;
+  category: PlaceCategory;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  rating?: number;
+}
+
+const placeQueries: Record<PlaceCategory, string> = {
+  flight: "commercial passenger airports near",
+  hotel: "hotels in",
+  restaurant: "local restaurants in",
+  attraction: "visitor attractions in",
+};
+
+const placeCache = new Map<string, { places: VerifiedPlace[]; expiresAt: number }>();
+
+export async function searchGooglePlaces(destination: string, category: PlaceCategory, venue?: string): Promise<VerifiedPlace[]> {
+  const apiKey = process.env.SERPAPI_KEY?.trim();
+  if (!apiKey || !destination) return [];
+  const key = `${category}:${destination.toLowerCase()}:${venue?.toLowerCase() || ""}`;
+  const cached = placeCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.places;
+
+  const query = new URLSearchParams({ engine: "google_maps", type: "search", q: venue ? `${venue} in ${destination}` : `${placeQueries[category]} ${destination}`, hl: "en", api_key: apiKey });
+  try {
+    const response = await fetch(`https://serpapi.com/search.json?${query}`, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return [];
+    type MapResult = {
+      title?: string;
+      address?: string;
+      type?: string;
+      types?: string[];
+      gps_coordinates?: { latitude?: number; longitude?: number };
+      rating?: number;
+    };
+    const data: { local_results?: MapResult[]; place_results?: MapResult } = await response.json();
+    const entries = data.local_results?.length ? data.local_results : data.place_results ? [data.place_results] : [];
+    const places = entries.flatMap((entry, index) => {
+      const lat = entry.gps_coordinates?.latitude;
+      const lng = entry.gps_coordinates?.longitude;
+      if (!entry.title || !entry.address || typeof lat !== "number" || typeof lng !== "number" ||
+          !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return [];
+      if (category === "flight" && ![entry.type, ...(entry.types || [])].some(type => /^(?:international |regional |domestic )?airport$/i.test(type || ""))) return [];
+      return [{ id: `${category}-${index + 1}`, category, name: entry.title, address: entry.address, lat, lng, rating: entry.rating }];
+    }).slice(0, venue ? 3 : category === "flight" ? 4 : 14);
+    if (places.length) {
+      if (placeCache.size >= 200) {
+        const oldest = placeCache.keys().next().value;
+        if (oldest !== undefined) placeCache.delete(oldest);
+      }
+      placeCache.set(key, { places, expiresAt: Date.now() + 60 * 60 * 1000 });
+    }
+    return places;
+  } catch {
+    return [];
+  }
+}
+
 type SerpFlightLeg = {
   airline?: string;
   airline_logo?: string;
@@ -146,8 +209,8 @@ export async function searchGoogleFlights(params: {
   travelClass?: string;
   currency?: string;
 }): Promise<{ options: FlightOption[]; googleFlightsUrl: string; error?: string }> {
-  const origin = params.origin.trim().toUpperCase().slice(0, 3) || "JFK";
-  const destination = params.destination.trim().toUpperCase().slice(0, 3) || "LHR";
+  const origin = params.origin.trim().toUpperCase();
+  const destination = params.destination.trim().toUpperCase();
   const outboundDate = ensureFutureDate(params.date, 21);
   const returnDate = params.returnDate
     ? ensureCheckoutAfterCheckin(outboundDate, params.returnDate)
@@ -267,7 +330,7 @@ export async function searchGoogleHotels(params: {
   adults?: number;
   currency?: string;
 }): Promise<{ options: HotelOption[]; googleHotelsUrl: string; error?: string }> {
-  const location = params.location.trim() || "Tokyo";
+  const location = params.location.trim();
   const checkInDate = ensureFutureDate(params.checkInDate, 21);
   const checkOutDate = ensureCheckoutAfterCheckin(checkInDate, params.checkOutDate);
   const adults = Math.max(1, Number(params.adults) || 2);

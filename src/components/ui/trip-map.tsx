@@ -223,8 +223,14 @@ export function TripMap({
       });
 
       const marker = L.marker([coord.lat, coord.lng], { icon }).addTo(group);
+      const tooltip = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = activity.name;
+      const detail = document.createElement("div");
+      detail.textContent = `${activity.time} · ${activity.type.toUpperCase()}`;
+      tooltip.append(title, detail);
       marker.bindTooltip(
-        `<div style="font-weight:700;font-size:12px;">${activity.name}</div><div style="font-size:10px;opacity:0.75;margin-top:2px;">${activity.time} · ${activity.type.toUpperCase()}</div>`,
+        tooltip,
         {
           direction: "top",
           offset: [0, -12],

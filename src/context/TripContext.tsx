@@ -24,6 +24,7 @@ export interface DayPlan {
   date?: string;
   weather?: {
     summary: string;
+    source?: "open-meteo";
     temperatureC?: number;
     temperatureF?: number;
     precipitationChance?: number;
@@ -34,6 +35,10 @@ export interface DayPlan {
 export interface TripData {
   destination: string;
   duration: number;
+  legacyEstimate?: boolean;
+  travelers?: number;
+  researchAreas?: string[];
+  travelerInputs?: string[];
   startDate?: string;
   originCode?: string;
   destinationCode?: string;

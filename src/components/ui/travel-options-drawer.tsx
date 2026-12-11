@@ -56,14 +56,14 @@ function TravelOptionsDrawerBody({
   onUpdateOptions,
 }: TravelOptionsDrawerProps) {
   const [tab, setTab] = useState<"flights" | "hotels">(initialTab);
-  const [origin, setOrigin] = useState(tripData.originCode || "JFK");
-  const [destCode, setDestCode] = useState(tripData.destinationCode || "HND");
+  const [origin, setOrigin] = useState(tripData.originCode || "");
+  const [destCode, setDestCode] = useState(tripData.destinationCode || "");
   const [departDate, setDepartDate] = useState(() =>
     ensureFutureDate(tripData.startDate || "", 21)
   );
   const [returnDate, setReturnDate] = useState("");
   const [travelClass, setTravelClass] = useState("Economy");
-  const [hotelLocation, setHotelLocation] = useState(tripData.destination || "Tokyo");
+  const [hotelLocation, setHotelLocation] = useState(tripData.destination || "");
   const [checkOutDate, setCheckOutDate] = useState(() => {
     const start = ensureFutureDate(tripData.startDate || "", 21);
     return ensureCheckoutAfterCheckin(start, "");
@@ -98,7 +98,7 @@ function TravelOptionsDrawerBody({
               destination: destCode,
               date: departDate,
               returnDate: returnDate || undefined,
-              adults: 2,
+              adults: tripData.travelers || 2,
               travelClass,
               currency: tripData.currencyCode || "USD",
             }
@@ -107,7 +107,7 @@ function TravelOptionsDrawerBody({
               location: hotelLocation,
               checkInDate: departDate,
               checkOutDate,
-              adults: 2,
+              adults: tripData.travelers || 2,
               currency: tripData.currencyCode || "USD",
             };
 

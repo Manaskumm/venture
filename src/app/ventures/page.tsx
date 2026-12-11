@@ -19,6 +19,7 @@ import { AuthAvatar } from "@/components/AuthProvider";
 import { RayBackground } from "@/components/ui/ray-background";
 import { useTrip } from "@/context/TripContext";
 import type { DayPlan, TripData } from "@/context/TripContext";
+import { clearLegacyEstimatePins } from "@/lib/itinerary-results";
 
 type VentureSummary = {
   id: string;
@@ -144,9 +145,10 @@ export default function VenturesPage() {
       currencyCode: currency.code,
     };
 
-    setTripData(trip);
+    const safeTrip = clearLegacyEstimatePins(trip);
+    setTripData(safeTrip);
     setMapFocusQuery(null);
-    window.sessionStorage.setItem("venture.openTrip", JSON.stringify(trip));
+    window.sessionStorage.setItem("venture.openTrip", JSON.stringify(safeTrip));
     router.push("/planner");
   };
 

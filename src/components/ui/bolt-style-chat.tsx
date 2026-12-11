@@ -18,13 +18,6 @@ interface BoltChatProps {
   onOpenSettings?: () => void;
 }
 
-type ExampleTrip = {
-  title: string;
-  meta: string;
-  description: string;
-  prompt: string;
-};
-
 type TripBasics = {
   origin: string;
   destination: string;
@@ -41,44 +34,14 @@ const emptyTrip: TripBasics = {
   dates: "",
   travelers: "",
   budget: "",
-  pace: "Balanced",
+  pace: "",
   requests: "",
 };
-
-const paceOptions = ["Relaxed", "Balanced", "Packed"];
-
-const exampleTrips: ExampleTrip[] = [
-  {
-    title: "Japan food & culture",
-    meta: "10 days · $8,000",
-    description: "Tokyo, Kyoto, and Osaka with rail timing, ryokan stay, and market walks.",
-    prompt:
-      "Plan a 10-day Japan food and culture trip from New York for 2 adults in October. Budget is about $8,000 excluding international flights. Include Tokyo, Kyoto, and Osaka, with food neighborhoods, rail timing, hotels, luggage forwarding, one ryokan night, budget ranges, and backup options.",
-  },
-  {
-    title: "Paris family getaway",
-    meta: "7 days · $9,500",
-    description: "Boston to Paris & Loire Valley with kid-friendly pacing and trains.",
-    prompt:
-      "Plan a relaxed 7-day family trip from Boston to Paris and the Loire Valley in June for 2 adults and 2 kids. Budget is $9,500 all-in. Include family rooms, museum pacing, playground breaks, train transfers, budget notes, and rainy-day backup plans.",
-  },
-  {
-    title: "Dubai stopover",
-    meta: "5 days · AED 12,000",
-    description: "London to Dubai with desert conservation, dining, and transfers.",
-    prompt:
-      "Plan a packed 5-day Dubai stopover from London in February for 1 traveler. Budget is AED 12,000. Include fine dining, desert time, airport transfers, visa reminders, heat-safe timing, daily budget ranges, and risk notes.",
-  },
-];
 
 export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
   const [manualPrompt, setManualPrompt] = useState("");
   const [showTripBasics, setShowTripBasics] = useState(false);
   const [trip, setTrip] = useState<TripBasics>(emptyTrip);
-
-  const fillExample = (example: ExampleTrip) => {
-    setManualPrompt(example.prompt);
-  };
 
   const updateTrip = (field: keyof TripBasics, value: string) => {
     setTrip((current) => ({ ...current, [field]: value }));
@@ -90,6 +53,7 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
     trip.dates.trim() ||
     trip.travelers.trim() ||
     trip.budget.trim() ||
+    trip.pace.trim() ||
     trip.requests.trim();
 
   const buildPrompt = () => {
@@ -101,7 +65,7 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
       trip.dates.trim() && `Dates or duration: ${trip.dates.trim()}`,
       trip.travelers.trim() && `Travelers: ${trip.travelers.trim()}`,
       trip.budget.trim() && `Budget: ${trip.budget.trim()}`,
-      hasTripBasics && `Pace: ${trip.pace}`,
+      trip.pace.trim() && `Pace: ${trip.pace.trim()}`,
       trip.requests.trim() && `Special requests: ${trip.requests.trim()}`,
     ].filter(Boolean);
 
@@ -192,7 +156,7 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
                   submit();
                 }
               }}
-              placeholder="e.g. 6 days in Tokyo and Kyoto from New York in October for 2 adults, $4,500 budget, boutique hotels and local food markets..."
+              placeholder="Where are you going, and what would you like from the trip?"
               className="min-h-32 w-full resize-none rounded-xl border border-white/[0.08] bg-[#0B0D10]/85 px-4 py-3.5 text-sm leading-6 text-white outline-none transition placeholder:text-zinc-500 focus:border-blue-500/60"
             />
           </label>
@@ -219,55 +183,39 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
                 <TripInput
                   label="Origin"
                   value={trip.origin}
-                  placeholder="New York (JFK)"
+                  placeholder="Departure city or airport"
                   onChange={(value) => updateTrip("origin", value)}
                 />
                 <TripInput
                   label="Destination"
                   value={trip.destination}
-                  placeholder="Tokyo & Kyoto"
+                  placeholder="City, region, or country"
                   onChange={(value) => updateTrip("destination", value)}
                 />
                 <TripInput
                   label="Dates or duration"
                   value={trip.dates}
-                  placeholder="7 days in October"
+                  placeholder="Travel dates or length"
                   onChange={(value) => updateTrip("dates", value)}
                 />
                 <TripInput
                   label="Travelers"
                   value={trip.travelers}
-                  placeholder="2 adults"
+                  placeholder="Group size"
                   onChange={(value) => updateTrip("travelers", value)}
                 />
                 <div className="sm:col-span-2">
                   <TripInput
                     label="Budget"
                     value={trip.budget}
-                    placeholder="$5,000 including flights"
+                    placeholder="Budget and currency"
                     onChange={(value) => updateTrip("budget", value)}
                   />
                 </div>
               </div>
 
               <div className="mt-3">
-                <span className="text-xs font-medium text-zinc-400">Pace</span>
-                <div className="mt-1.5 grid grid-cols-3 gap-2">
-                  {paceOptions.map((pace) => (
-                    <button
-                      type="button"
-                      key={pace}
-                      onClick={() => updateTrip("pace", pace)}
-                      className={`min-w-0 rounded-lg border px-1 py-2 text-xs font-medium wrap-anywhere transition sm:px-3 ${
-                        trip.pace === pace
-                          ? "border-blue-500/70 bg-blue-600 text-white"
-                          : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white"
-                      }`}
-                    >
-                      {pace}
-                    </button>
-                  ))}
-                </div>
+                <TripInput label="Pace" value={trip.pace} placeholder="Describe your preferred pace" onChange={(value) => updateTrip("pace", value)} />
               </div>
 
               <label className="mt-3 block space-y-1.5">
@@ -294,38 +242,6 @@ export function BoltStyleChat({ onSend, onOpenSettings }: BoltChatProps) {
             <ArrowRight className="h-4 w-4" />
           </button>
 
-          <div className="mt-5 pt-4 border-t border-white/[0.07] min-w-0">
-            <p className="mb-2.5 text-xs font-medium text-zinc-400">
-              Sample itineraries
-            </p>
-            <div className="grid grid-cols-1 gap-2 min-w-0">
-              {exampleTrips.map((example) => (
-                <button
-                  type="button"
-                  key={example.title}
-                  onClick={() => fillExample(example)}
-                  className="group w-full min-w-0 overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3 text-left transition hover:border-white/20 hover:bg-white/[0.05]"
-                >
-                  <div className="flex items-center justify-between gap-3 min-w-0">
-                    <div className="min-w-0 flex-1 overflow-hidden">
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                        <h3 className="text-sm font-medium text-white break-words">
-                          {example.title}
-                        </h3>
-                        <span className="font-mono text-[11px] text-[#E5C9A0] shrink-0">
-                          {example.meta}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 line-clamp-2 text-xs text-zinc-400 break-words">
-                        {example.description}
-                      </p>
-                    </div>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-white" />
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
         </section>
       </main>
     </div>

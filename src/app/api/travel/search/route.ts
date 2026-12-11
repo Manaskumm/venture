@@ -25,8 +25,10 @@ export async function POST(req: Request) {
     };
 
     if (body.type === "hotels") {
+      const location = (body.location || body.destination || "").trim();
+      if (!location) return NextResponse.json({ error: "Enter a destination for the stay." }, { status: 400 });
       const result = await searchGoogleHotels({
-        location: body.location || body.destination || "Tokyo",
+        location,
         checkInDate: body.checkInDate || body.date || "",
         checkOutDate: body.checkOutDate || body.returnDate || "",
         adults: body.adults || 2,
@@ -35,9 +37,14 @@ export async function POST(req: Request) {
       return NextResponse.json(result);
     }
 
+    const origin = (body.origin || "").trim().toUpperCase();
+    const destination = (body.destination || "").trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(origin) || !/^[A-Z]{3}$/.test(destination) || origin === destination) {
+      return NextResponse.json({ error: "Enter two different three-letter airport codes." }, { status: 400 });
+    }
     const result = await searchGoogleFlights({
-      origin: body.origin || "JFK",
-      destination: body.destination || "HND",
+      origin,
+      destination,
       date: body.date || "",
       returnDate: body.returnDate,
       adults: body.adults || 2,
